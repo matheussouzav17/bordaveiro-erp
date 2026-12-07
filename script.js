@@ -1831,7 +1831,7 @@ async function apagarEstoque(id) {
     carregarEstoque();
 }
 
-// Pedidos dentro do período escolhido (filtra pela data de entrega)
+// Pedidos dentro do período escolhido (filtra pela data de faturação)
 function pedidosDoPeriodo() {
     const inicio = document.getElementById('stat-data-inicio').value;
     const fim = document.getElementById('stat-data-fim').value;
@@ -1841,9 +1841,9 @@ function pedidosDoPeriodo() {
         if (fat === 'faturado' && !p.faturado) return false;
         if (fat === 'a-faturar' && p.faturado) return false;
         if (!inicio && !fim) return true;
-        if (!p.data_entrega) return false;
-        if (inicio && p.data_entrega < inicio) return false;
-        if (fim && p.data_entrega > fim) return false;
+        if (!p.data_faturado) return false;
+        if (inicio && p.data_faturado < inicio) return false;
+        if (fim && p.data_faturado > fim) return false;
         return true;
     });
 }
@@ -1918,20 +1918,20 @@ async function exportarRelatorio(tipo) {
     const fim = document.getElementById('stat-data-fim').value;
     let titulo, cabecalho, linhas, totais;
 
-    const base = p => [p.id, p.clientes ? p.clientes.nome : 'Desconhecido', (p.subtitulo || '').toUpperCase(), p.descricao || '', formatarData(p.data_entrega)];
+    const base = p => [p.id, p.clientes ? p.clientes.nome : 'Desconhecido', (p.subtitulo || '').toUpperCase(), p.descricao || '', formatarData(p.data_faturado)];
 
     if (tipo === 'dp' || tipo === 'workshop') {
         // Sem colunas de IVA: o IVA destes clientes é só de controlo no cartão
         const ehDoCliente = tipo === 'dp' ? ehPedidoDP : ehPedidoWorkshop;
         titulo = tipo === 'dp' ? 'Faturação DP' : 'Faturação WORKSHOP';
-        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Entrega', 'Método de Pagamento', 'Valor (€)'];
+        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Faturação', 'Método de Pagamento', 'Valor (€)'];
         linhas = lista.filter(p => p.status === 'Concluído' && ehDoCliente(p))
             .map(p => [...base(p), p.metodo_pagamento || '', decomporIva(p).total]);
         totais = ['', '', '', '', '', 'TOTAL', linhas.reduce((t, l) => t + l[6], 0)];
     } else if (tipo === 'faturacao') {
         const concluidos = lista.filter(p => p.status === 'Concluído');
         titulo = 'Faturação Geral';
-        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Entrega', 'Método de Pagamento', 'Sem IVA (€)', 'IVA 23% (€)', 'Total (€)', 'Observação'];
+        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Faturação', 'Método de Pagamento', 'Sem IVA (€)', 'IVA 23% (€)', 'Total (€)', 'Observação'];
         linhas = concluidos.map(p => {
             const v = decomporIva(p);
             return [...base(p), p.metodo_pagamento || '', v.semIva, v.iva, v.total, v.semDiscriminacao ? 'Pedido antigo, IVA não discriminado' : ''];
@@ -1943,7 +1943,7 @@ async function exportarRelatorio(tipo) {
     } else if (tipo === 'pendente') {
         const abertos = lista.filter(p => p.status !== 'Concluído');
         titulo = 'Por Receber';
-        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Entrega', 'Estado do Pagamento', 'Valor Total (€)', 'Valor Pago (€)', 'Por Receber (€)'];
+        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Faturação', 'Estado do Pagamento', 'Valor Total (€)', 'Valor Pago (€)', 'Por Receber (€)'];
         linhas = abertos.map(p => {
             const valor = parseFloat(p.valor || 0);
             const aReceber = valorPorReceber(p);
@@ -1955,7 +1955,7 @@ async function exportarRelatorio(tipo) {
             linhas.reduce((t, l) => t + l[8], 0)];
     } else {
         titulo = 'Pedidos';
-        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Entrega', 'Estado', 'Valor (€)'];
+        cabecalho = ['Pedido', 'Cliente', 'Subtítulo', 'Descrição', 'Data de Faturação', 'Estado', 'Valor (€)'];
         linhas = lista.map(p => [...base(p), p.status || '', parseFloat(p.valor || 0)]);
         totais = ['', '', '', '', '', 'TOTAL', linhas.reduce((t, l) => t + l[6], 0)];
     }
