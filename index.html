@@ -256,6 +256,14 @@
                     <option value="faturado">Faturado</option>
                   </select>
                 </div>
+                <div style="display: flex; align-items: center; gap: 5px; flex: 1; min-width: 160px;">
+                  <small style="font-weight: bold; color: #4A2511;">Cliente:</small>
+                  <select id="filtro-cliente" style="padding: 6px; border: 1px solid #ccc; border-radius: 4px; width: 100%; font-family: inherit;" onchange="renderizarPedidos()">
+                    <option value="">Todos</option>
+                    <option value="dp">DP</option>
+                    <option value="workshop">WORKSHOP</option>
+                  </select>
+                </div>
                 <button class="btn-small" style="background: #B08D6A; padding: 7px 12px;" onclick="limparFiltroCalendarioPedidos()">Limpar</button>
               </div>
             </div>

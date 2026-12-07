@@ -623,7 +623,9 @@ function renderizarPedidos() {
         }
         const filtroFat = document.getElementById('filtro-faturacao').value;
         const bateFat = !filtroFat || (filtroFat === 'faturado' ? !!p.faturado : !p.faturado);
-        return naAba && bateTexto && bateData && bateFat;
+        const filtroCli = document.getElementById('filtro-cliente').value;
+        const bateCli = !filtroCli || (filtroCli === 'dp' ? ehPedidoDP(p) : ehPedidoWorkshop(p));
+        return naAba && bateTexto && bateData && bateFat && bateCli;
     });
 
     // Entrega mais próxima primeiro (atrasados no topo); sem data de entrega vão para o fim.
@@ -779,6 +781,7 @@ function limparFiltroCalendarioPedidos() {
     document.getElementById('filtro-data-de').value = '';
     document.getElementById('filtro-data-ate').value = '';
     document.getElementById('filtro-faturacao').value = '';
+    document.getElementById('filtro-cliente').value = '';
     renderizarPedidos();
 }
 
