@@ -1488,8 +1488,9 @@ function abrirConfirmarPortal(id) {
 
 // ==========================================
 // ORÇAMENTO DE CONVIDADO
-// A equipa põe o preço de cada produto e o prazo; o pedido passa a "Orçamento Enviado", o PDF é gerado e
-// guardado, e a equipa avisa o convidado por WhatsApp. O prazo só conta quando o orçamento é aprovado.
+// A equipa põe o preço de cada produto, a abertura do quadro (se o cliente não o tem), o prazo e a condição de
+// pagamento; o pedido passa a "Orçamento Enviado" e a equipa avisa o convidado por WhatsApp. Depois de o convidado
+// aprovar, o pedido fica "A aguardar pagamento"; a equipa oficializa-o ao receber o pagamento e o prazo começa aí.
 // ==========================================
 const MODOS_IVA_ORCAMENTO = [['acrescentar', 'Acrescentar IVA'], ['incluido', 'Preço já com IVA'], ['sem', 'Sem IVA']];
 
@@ -2331,7 +2332,8 @@ async function gerarPDF(id, via = 'cliente', imprimir = false) {
     const telefone = p.clientes && p.clientes.telefone ? p.clientes.telefone : '-';
     const dataDoc = p.data_pedido ? formatarData(p.data_pedido.slice(0, 10)) : new Date().toLocaleDateString('pt-PT');
     // Orçamento de convidado ainda não oficializado: o prazo conta a partir do pagamento
-    const prazoPorAprovar = p.prazo_dias && !p.data_oficializacao;
+    // (pedidos já oficializados, ou aprovados no fluxo antigo, mostram a data de entrega real)
+    const prazoPorAprovar = p.prazo_dias && [ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO].includes(p.status);
     const dataEntrega = prazoPorAprovar
         ? `${p.prazo_dias} dias após a confirmação do pagamento`
         : p.data_entrega ? formatarData(p.data_entrega) : 'a combinar';
