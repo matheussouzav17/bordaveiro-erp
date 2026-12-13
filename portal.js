@@ -329,17 +329,19 @@ async function alterarSenha() {
 
 // --- Novo pedido ---
 // "Letra: X · Local: Y" de um produto (vazio se não tiver nenhum dos dois)
-const letraLocal = i => [i.letra && `Letra: ${i.letra}`, i.local && `Local: ${i.local}`].filter(Boolean).join(' · ');
+const letraLocal = i => [i.letra && `Letra: ${i.letra}`, i.local && `Local: ${i.local}`, i.tamanho_bordado && `Bordado: ${i.tamanho_bordado} cm`].filter(Boolean).join(' · ');
 // "Cor: X · Masculino · Tamanhos: Y" de um produto (vazio se não tiver nenhum)
 const corTamanhos = i => [i.cor && `Cor: ${i.cor}`, i.genero, i.tamanhos && `Tamanhos: ${i.tamanhos}`].filter(Boolean).join(' · ');
 
 // --- Tamanhos do produto: uma quantidade por tamanho, guardadas como "3 S, 3 M, 1 XL" ---
-const TAMANHOS = ['Infantil', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
+const TAMANHOS = ['Infantil', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', 'Único'];
+// Bonés, sacos e outros artigos sem tamanho usam "Tamanho único" (guardado como "2 Único")
+const nomeTamanho = t => (t === 'Único' ? 'Tamanho único' : t);
 
 const camposTamanhos = () => `
-      <small>Tamanhos (quantidade de cada)</small>
+      <small>Tamanhos (quantidade de cada) *</small>
       <div class="item-tamanhos">${TAMANHOS.map(t => `
-        <label><span>${t}</span><input type="number" min="0" step="1" placeholder="0" data-tamanho="${t}" oninput="somarTamanhos(this)"></label>`).join('')}
+        <label><span>${nomeTamanho(t)}</span><input type="number" min="0" step="1" placeholder="0" data-tamanho="${t}" oninput="somarTamanhos(this)"></label>`).join('')}
       </div>`;
 
 const lerTamanhos = div => [...div.querySelectorAll('[data-tamanho]')]
@@ -370,20 +372,21 @@ function adicionarItem() {
     div.className = 'item-pedido';
     div.innerHTML = `
       <div class="item-linha">
-        <div><small>Nome do produto</small><input type="text" class="item-nome" maxlength="150" placeholder="Ex: Polo com logótipo"></div>
+        <div><small>Nome do produto *</small><input type="text" class="item-nome" maxlength="150" placeholder="Ex: Polo com logótipo"></div>
         <button type="button" class="btn-small item-remover" title="Remover" onclick="this.closest('.item-pedido').remove()">✕</button>
       </div>
       <small>Descrição</small><input type="text" class="item-descricao" maxlength="500" placeholder="Ex: Tamanhos 2 M e 3 L, logótipo no peito">
       <small>Cor / código da linha</small><input type="text" class="item-codigos" maxlength="300" placeholder="Ex: Dourado, 1143">
       <div class="item-linha">
-        <div><small>Cor do artigo</small><input type="text" class="item-cor" maxlength="100" placeholder="Ex: Preto"></div>
+        <div><small>Cor do artigo *</small><input type="text" class="item-cor" maxlength="100" placeholder="Ex: Preto"></div>
         <div><small>Género</small><select class="item-genero"><option value="">—</option><option>Masculino</option><option>Feminino</option></select></div>
       </div>
       ${camposTamanhos()}
       <div class="item-linha">
         <div><small>Letra</small><input type="text" class="item-letra" maxlength="100" placeholder="Ex: Cursiva, Arial"></div>
-        <div><small>Local do bordado</small><input type="text" class="item-local" maxlength="150" placeholder="Ex: Peito esquerdo, costas"></div>
+        <div><small>Local do bordado *</small><input type="text" class="item-local" maxlength="150" placeholder="Ex: Peito esquerdo, costas"></div>
       </div>
+      <small>Tamanho do bordado (cm) *</small><input type="text" class="item-tamanho-bordado" maxlength="30" placeholder="Ex: 8 × 5">
       <small>Observação</small><input type="text" class="item-observacao" maxlength="500" placeholder="Ex: Bordado do lado esquerdo, em cima">
       <div class="item-linha">
         <div style="max-width: 140px;"><small>Quantidade</small><input type="number" class="item-qtd" min="1" step="1" value="1"></div>
@@ -402,10 +405,10 @@ function lerItens() {
             tamanhos: lerTamanhos(div),
             letra: div.querySelector('.item-letra').value.trim(),
             local: div.querySelector('.item-local').value.trim(),
+            tamanho_bordado: div.querySelector('.item-tamanho-bordado').value.trim(),
             observacao: div.querySelector('.item-observacao').value.trim(),
             quantidade: parseInt(div.querySelector('.item-qtd').value) || 1
-        }))
-        .filter(i => i.nome);
+        }));
 }
 
 function validarFicheiros(input) {
@@ -443,7 +446,7 @@ function abrirModoConvidado() {
 async function enviarPedidoConvidado(formData, msg) {
     const valor = id => document.getElementById(id).value;
     if (valor('conv-senha') !== valor('conv-senha-2')) throw new Error('As palavras-passe não coincidem.');
-    ['nome', 'email', 'telefone', 'senha'].forEach(campo => formData.append(campo, valor(`conv-${campo}`)));
+    ['nome', 'email', 'telefone', 'nif', 'senha'].forEach(campo => formData.append(campo, valor(`conv-${campo}`)));
 
     const res = await fetch(`${URL_API}/portal/convidado`, { method: 'POST', body: formData });
     const dados = await res.json();
@@ -462,7 +465,8 @@ async function enviarPedido() {
     const itens = lerItens();
     const ficheiros = document.getElementById('ficheiros');
 
-    if (!itens.length) { msg.style.color = 'red'; msg.innerText = 'Indique pelo menos um produto.'; return; }
+    const erroPedido = validarPedidoPortal(document.getElementById('titulo-pedido').value, itens);
+    if (erroPedido) { msg.style.color = 'red'; msg.innerText = erroPedido; return; }
     if (!validarFicheiros(ficheiros)) return;
 
     const formData = new FormData();
@@ -518,7 +522,8 @@ const tipoFicheiro = url => (nomeFicheiro(url).split('.').pop() || '').toUpperCa
 
 // Estado mostrado ao cliente e a respetiva cor
 function estadoCliente(p) {
-    if (p.status === 'Pedido Cliente') return { texto: 'A aguardar confirmação', cor: '#E5A83B' };
+    if (p.status === 'Pedido Cliente') return { texto: contaProvisoria ? 'A aguardar orçamento' : 'A aguardar confirmação', cor: '#E5A83B' };
+    if (p.status === ESTADO_ORCAMENTO_ENVIADO) return { texto: 'Orçamento pronto', cor: '#2980b9' };
     if (p.status === 'Cancelado') return { texto: 'Cancelado', cor: '#95a5a6' };
     if (p.status === 'Concluído') return { texto: 'Pronto', cor: '#27ae60' };
     // Confirmado: fica em espera até a Bordaveiro marcar que entrou em produção
@@ -529,14 +534,44 @@ function estadoCliente(p) {
 
 // A Bordaveiro indicou uma data diferente da pedida
 const temNovaData = p => p.status === 'Pendente' && p.data_pretendida && p.data_entrega && p.data_entrega !== p.data_pretendida;
-// Mesma regra que o servidor aplica (regras-portal.js)
-const podeCancelar = p => p.status === 'Pedido Cliente' || temNovaData(p) || (contaProvisoria && p.status === 'Pendente');
+// podeCancelar(p, provisoria) vem de regras-portal.js: a mesma regra que o servidor aplica
+
+const euro = n => `€ ${(parseFloat(n) || 0).toFixed(2).replace('.', ',')}`;
+
+// Orçamento enviado ao convidado: valor, prazo, PDF e os botões para aprovar ou recusar
+function caixaOrcamento(p) {
+    const [pdf] = lerUrls(p.arquivo_pdf);
+    return `
+      <div class="portal-aviso" style="display: block;">
+        <div><strong>Total: ${euro(p.valor)}</strong> (IVA incluído)</div>
+        ${p.prazo_dias ? `<div>Entrega em ${p.prazo_dias} dias após aprovar.</div>` : ''}
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
+          ${pdf ? `<a class="btn-small" style="background: #A67B5B; text-decoration: none;" href="${escapar(pdf)}" target="_blank" onclick="event.stopPropagation()">Descarregar PDF</a>` : ''}
+          <button class="btn-small" style="background: #27ae60;" onclick="aprovarOrcamento(${p.id})">Aprovar orçamento</button>
+          <button class="btn-small" style="background: #c0392b;" onclick="cancelarPedido(${p.id})">Recusar</button>
+        </div>
+      </div>`;
+}
+
+async function aprovarOrcamento(id) {
+    if (!confirm(`Aprovar o orçamento nº ${id}? O prazo de entrega começa a contar hoje.`)) return;
+    try {
+        const res = await api(`${URL_API}/portal/pedidos/${id}/aprovar`, { method: 'POST' });
+        const dados = await res.json();
+        if (!res.ok) throw new Error(dados.erro);
+        // Foi o próprio cliente que mudou o estado: não há nada a avisar
+        estadosVistos[id] = estadoCliente({ status: 'Pendente' }).texto;
+        alert(`Orçamento aprovado. Entrega prevista para ${formatarData(dados.data_entrega)}.`);
+    } catch (e) {
+        if (e.message !== 'Sessão expirada') alert(e.message || 'Não foi possível aprovar o orçamento.');
+    }
+    carregarPedidos();
+}
 
 function avisoCancelar(p) {
-    if (!podeCancelar(p)) return '';
-    const texto = contaProvisoria && p.status === 'Pendente'
-        ? 'A Bordaveiro confirmou a data de entrega. Se não lhe convier, pode cancelar o pedido.'
-        : temNovaData(p)
+    if (p.status === ESTADO_ORCAMENTO_ENVIADO && contaProvisoria) return caixaOrcamento(p);
+    if (!podeCancelar(p, contaProvisoria)) return '';
+    const texto = temNovaData(p)
         ? 'A Bordaveiro indicou uma nova data de entrega. Se não lhe convier, pode cancelar o pedido.'
         : 'Pode cancelar o pedido enquanto aguarda confirmação.';
     return `
@@ -680,7 +715,7 @@ const ABAS_ESTADO = {
     pronto: { nome: 'prontos', eh: p => p.status === 'Concluído' },
     producao: { nome: 'em produção', eh: p => p.status === 'Pendente' && !!p.em_producao },
     // Em espera: ainda por confirmar, ou confirmado mas ainda não entrou em produção
-    espera: { nome: 'em espera', eh: p => p.status === 'Pedido Cliente' || (p.status === 'Pendente' && !p.em_producao) }
+    espera: { nome: 'em espera', eh: p => p.status === 'Pedido Cliente' || p.status === ESTADO_ORCAMENTO_ENVIADO || (p.status === 'Pendente' && !p.em_producao) }
 };
 
 function alternarFiltroEstado(estado) {
