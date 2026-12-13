@@ -33,6 +33,9 @@
           <p style="margin-top: 20px; font-size: 13px;">
             <a href="#" class="link-portal" onclick="abrirRecuperacao(); return false;">Esqueci-me da palavra-passe</a>
           </p>
+          <p style="font-size: 13px;">
+            Ainda não tem conta? <a href="#" class="link-portal" onclick="abrirModoConvidado(); return false;">Pedir orçamento sem conta</a>
+          </p>
           <p id="msg-erro" style="color: red; display: none; margin-top: 15px; font-size: 12px; font-weight: bold;"></p>
         </div>
 
@@ -132,10 +135,24 @@
         </div>
       </div>
 
+      <div id="aviso-provisoria" class="portal-aviso aviso-provisoria">
+        <span>Conta provisória: termina quando a encomenda for faturada.</span>
+      </div>
+
       <div class="grid" id="pagina-pedidos">
-        <div>
+        <div id="card-novo-pedido">
           <div class="card">
             <h3 style="border-bottom: 2px solid #EADDCE; padding-bottom: 12px; margin-bottom: 20px;">Novo Pedido</h3>
+
+            <!-- DADOS DE QUEM PEDE UM ORÇAMENTO SEM CONTA -->
+            <div id="dados-convidado">
+              <p style="color: #666; font-size: 13px; margin-top: 0;">Preencha os seus dados. Com este email e palavra-passe pode acompanhar o pedido até ser faturado.</p>
+              <div class="input-group"><label>Nome</label><input type="text" id="conv-nome" maxlength="200" autocomplete="name"></div>
+              <div class="input-group"><label>Email</label><input type="email" id="conv-email" maxlength="200" autocomplete="email"></div>
+              <div class="input-group"><label>Telefone</label><input type="tel" id="conv-telefone" maxlength="50" autocomplete="tel"></div>
+              <div class="input-group"><label>Palavra-passe (mín. 8 caracteres)</label><input type="password" id="conv-senha" autocomplete="new-password"></div>
+              <div class="input-group"><label>Repetir a palavra-passe</label><input type="password" id="conv-senha-2" autocomplete="new-password"></div>
+            </div>
 
             <div class="input-group">
               <label>Título (opcional)</label>
@@ -148,7 +165,7 @@
               <button type="button" class="btn-small" style="background: #A67B5B;" onclick="adicionarItem()">+ Adicionar produto</button>
             </div>
 
-            <div class="input-group">
+            <div class="input-group" id="grupo-data">
               <label>Data pretendida</label>
               <input type="date" id="data-pretendida">
               <small style="color: #666;">A Bordaveiro confirma se é possível ou indica uma previsão.</small>
@@ -162,10 +179,13 @@
 
             <button id="btn-enviar" class="btn" onclick="enviarPedido()">Enviar Pedido</button>
             <div id="msg-pedido" style="margin-top: 15px; font-weight: bold; font-size: 14px; text-align: center;"></div>
+            <p id="voltar-login" style="text-align: center; font-size: 13px;">
+              <a href="#" class="link-portal" onclick="location.reload(); return false;">Voltar ao início de sessão</a>
+            </p>
           </div>
         </div>
 
-        <div>
+        <div id="col-meus-pedidos">
           <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid #EADDCE; padding-bottom: 15px; margin-bottom: 15px;">
               <h3 style="margin: 0;">Os Meus Pedidos</h3>

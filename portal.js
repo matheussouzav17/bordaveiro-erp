@@ -275,12 +275,21 @@ configurarChat({
     }
 });
 
+// Conta provisória (pedido de orçamento sem conta): não faz novos pedidos e a data é sempre da Bordaveiro
+let contaProvisoria = false;
+
 // O admin pode desligar as sugestões para esta conta: nesse caso a aba não aparece
 async function carregarConta() {
     try {
         const res = await api(`${URL_API}/portal/conta`);
         const conta = await res.json();
         const ativo = res.ok && conta.feedback_ativo;
+        if (res.ok) {
+            const mudou = contaProvisoria !== (conta.provisoria === true);
+            contaProvisoria = conta.provisoria === true;
+            document.body.classList.toggle('conta-provisoria', contaProvisoria);
+            if (mudou) renderizarPedidos();
+        }
         document.getElementById('nav-sugestoes').style.display = ativo ? '' : 'none';
         if (!ativo && document.getElementById('pagina-sugestoes').style.display === 'block') mudarPagina('pedidos');
     } catch (e) { /* sem ligação: mantém como está */ }
@@ -418,6 +427,35 @@ function limparFormulario() {
     adicionarItem();
 }
 
+// --- Pedido de orçamento sem conta (convidado) ---
+// Usa o formulário de novo pedido, sem data (é a Bordaveiro que a indica) e com os dados da pessoa.
+// Ao enviar fica com uma conta provisória e entra logo no portal
+const ehModoConvidado = () => document.body.classList.contains('modo-convidado');
+
+function abrirModoConvidado() {
+    document.body.classList.add('modo-convidado');
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('dashboard-screen').style.display = 'block';
+    document.getElementById('nome-cliente').innerText = 'Pedido de orçamento';
+    limparFormulario();
+}
+
+async function enviarPedidoConvidado(formData, msg) {
+    const valor = id => document.getElementById(id).value;
+    if (valor('conv-senha') !== valor('conv-senha-2')) throw new Error('As palavras-passe não coincidem.');
+    ['nome', 'email', 'telefone', 'senha'].forEach(campo => formData.append(campo, valor(`conv-${campo}`)));
+
+    const res = await fetch(`${URL_API}/portal/convidado`, { method: 'POST', body: formData });
+    const dados = await res.json();
+    if (!res.ok) throw new Error(dados.erro);
+
+    localStorage.setItem(CHAVE_TOKEN, dados.token);
+    localStorage.setItem(CHAVE_NOME, dados.nome || '');
+    msg.style.color = 'green';
+    msg.innerText = `Pedido nº ${dados.id} enviado. A Bordaveiro vai indicar a data de entrega.`;
+    setTimeout(() => location.reload(), 1500);
+}
+
 async function enviarPedido() {
     const msg = document.getElementById('msg-pedido');
     const botao = document.getElementById('btn-enviar');
@@ -430,8 +468,21 @@ async function enviarPedido() {
     const formData = new FormData();
     formData.append('itens', JSON.stringify(itens));
     formData.append('subtitulo', document.getElementById('titulo-pedido').value.trim());
-    formData.append('data_pretendida', document.getElementById('data-pretendida').value);
+    if (!ehModoConvidado()) formData.append('data_pretendida', document.getElementById('data-pretendida').value);
     [...ficheiros.files].forEach(f => formData.append('ficheiro', f));
+
+    if (ehModoConvidado()) {
+        try {
+            botao.disabled = true;
+            msg.style.color = '#8C5E3C'; msg.innerText = 'A enviar pedido...';
+            await enviarPedidoConvidado(formData, msg);
+        } catch (e) {
+            msg.style.color = 'red';
+            msg.innerText = e instanceof TypeError ? 'Não foi possível contactar o servidor. Tente novamente mais tarde.' : (e.message || 'Não foi possível enviar o pedido. Tente novamente.');
+            botao.disabled = false;
+        }
+        return;
+    }
 
     try {
         botao.disabled = true;
@@ -478,12 +529,14 @@ function estadoCliente(p) {
 
 // A Bordaveiro indicou uma data diferente da pedida
 const temNovaData = p => p.status === 'Pendente' && p.data_pretendida && p.data_entrega && p.data_entrega !== p.data_pretendida;
-// Mesma regra que o servidor aplica
-const podeCancelar = p => p.status === 'Pedido Cliente' || temNovaData(p);
+// Mesma regra que o servidor aplica (regras-portal.js)
+const podeCancelar = p => p.status === 'Pedido Cliente' || temNovaData(p) || (contaProvisoria && p.status === 'Pendente');
 
 function avisoCancelar(p) {
     if (!podeCancelar(p)) return '';
-    const texto = temNovaData(p)
+    const texto = contaProvisoria && p.status === 'Pendente'
+        ? 'A Bordaveiro confirmou a data de entrega. Se não lhe convier, pode cancelar o pedido.'
+        : temNovaData(p)
         ? 'A Bordaveiro indicou uma nova data de entrega. Se não lhe convier, pode cancelar o pedido.'
         : 'Pode cancelar o pedido enquanto aguarda confirmação.';
     return `
@@ -510,7 +563,8 @@ async function cancelarPedido(id) {
 function linhaEntrega(p) {
     if (p.status === 'Cancelado') return '';
     if (p.status === 'Pedido Cliente') {
-        return p.data_pretendida ? `Data pretendida: ${formatarData(p.data_pretendida)}` : 'Sem data pretendida';
+        if (p.data_pretendida) return `Data pretendida: ${formatarData(p.data_pretendida)}`;
+        return contaProvisoria ? 'A Bordaveiro vai indicar a data de entrega.' : 'Sem data pretendida';
     }
     if (!p.data_entrega) return '';
     if (p.data_pretendida && p.data_entrega !== p.data_pretendida) {
