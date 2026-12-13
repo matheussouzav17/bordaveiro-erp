@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { rateLimit } = require('express-rate-limit');
 const { criarToken, autenticar, apenasAdmin, apenasEquipa, apenasCliente } = require('./auth');
+const { validarConvidado, contaProvisoriaAtiva, podeCancelar } = require('./regras-portal');
 
 const app = express();
 // Atrás de um proxy (Render, Railway, nginx...) defina TRUST_PROXY=1 no .env, para o limite de
@@ -510,14 +511,8 @@ app.post('/portal/pedidos', apenasCliente, (req, res, next) => {
   }
 });
 
-// O cliente pode cancelar enquanto o pedido aguarda confirmação, ou quando a Bordaveiro
-// indicou uma data de entrega diferente da que ele pediu e a nova data não lhe convém
+// Quando o cliente pode cancelar está em regras-portal.js (podeCancelar)
 const ESTADO_CANCELADO = 'Cancelado';
-
-function podeCancelar(p) {
-  if (p.status === ESTADO_PEDIDO_PORTAL) return true;
-  return p.status === 'Pendente' && !!p.data_pretendida && !!p.data_entrega && p.data_entrega !== p.data_pretendida;
-}
 
 app.post('/portal/pedidos/:id/cancelar', apenasCliente, async (req, res) => {
   const { data: pedido, error } = await supabase
@@ -532,7 +527,7 @@ app.post('/portal/pedidos/:id/cancelar', apenasCliente, async (req, res) => {
     return res.status(500).json({ erro: 'Erro ao cancelar o pedido.' });
   }
   if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
-  if (!podeCancelar(pedido)) return res.status(409).json({ erro: 'Este pedido já não pode ser cancelado. Contacte a Bordaveiro.' });
+  if (!podeCancelar(pedido, false)) return res.status(409).json({ erro: 'Este pedido já não pode ser cancelado. Contacte a Bordaveiro.' });
 
   // Só altera se o pedido continuar no mesmo estado (evita cancelar algo que a equipa acabou de mudar)
   const { data, error: erroUpdate } = await supabase
