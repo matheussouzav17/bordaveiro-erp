@@ -258,3 +258,4 @@ body.modo-convidado #pagina-pedidos { grid-template-columns: minmax(0, 650px); j
 body.conta-provisoria #card-novo-pedido { display: none; }
 body.conta-provisoria #aviso-provisoria { display: flex; margin-top: 20px; }
 body.conta-provisoria #pagina-pedidos { grid-template-columns: 1fr; }
+.badge-convidado { font-size: 11px; background: #8e44ad; color: white; padding: 2px 6px; border-radius: 4px; margin-left: 4px; }

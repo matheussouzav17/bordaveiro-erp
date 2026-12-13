@@ -27,6 +27,7 @@ Funciona no browser e pode ser instalado no telemóvel como app (PWA).
 
 ### Portal do Cliente
 - Novo pedido com produtos, imagens, PDF e matrizes de bordado (PNG, JPG, PDF, DST, EMB).
+- **Pedido de orçamento sem conta**: quem ainda não é cliente faz o pedido (sem data, que é sempre indicada pela Bordaveiro) e fica com uma conta provisória para o acompanhar, até o pedido ser faturado ou cancelado.
 - Acompanhamento do estado de cada pedido, com aviso e som quando o estado muda.
 - Cancelamento enquanto o pedido aguarda confirmação ou quando a Bordaveiro propõe outra data.
 - Recuperação da palavra-passe, autorizada pelo administrador.
@@ -95,6 +96,7 @@ O projeto precisa de:
 
 - **Tabelas:** `pedidos`, `clientes`, `estoque`, `utilizadores`, `feedback`, `recuperacoes_senha`.
 - **Buckets de Storage:** `imagens` (PNG/JPG) e `matrizes` (DST, EMB e PDF).
+- **Migrações:** os ficheiros de `migracoes/` (por ordem dos números) no SQL Editor do Supabase. A `05_conta_provisoria.sql` é precisa para os pedidos de orçamento sem conta.
 
 ## Estados de um pedido
 

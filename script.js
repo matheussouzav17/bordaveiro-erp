@@ -41,6 +41,8 @@ async function apiAlterar(url, opcoes, mensagemErro) {
 
 // Estado dos pedidos enviados pelos clientes no portal, antes de a equipa os confirmar
 const ESTADO_PORTAL = 'Pedido Cliente';
+// Pedido feito por quem pediu orçamento sem conta (conta provisória no portal)
+const deConvidado = p => [].concat(p.clientes?.utilizadores || []).some(u => u.provisoria);
 // Pedidos do portal cancelados pelo cliente (aparecem na aba Portal e não contam nas estatísticas)
 const ESTADO_CANCELADO = 'Cancelado';
 
@@ -252,11 +254,11 @@ async function carregarUtilizadores() {
         <div style="background: white; padding: 12px; border-left: 4px solid ${cor}; margin-bottom: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
           <div>
             <strong style="color: #4A2511;">${escapar(u.nome)}</strong>
-            <span style="font-size: 11px; background: #eee; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">${escapar(u.perfil).toUpperCase()}</span>
+            <span style="font-size: 11px; background: #eee; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">${escapar(u.perfil).toUpperCase()}</span>${u.provisoria ? ' <span class="badge-convidado">PROVISÓRIA</span>' : ''}
             <br><small style="color: #666;">${escapar(u.email)}${u.perfil === 'cliente' && u.clientes ? ` · cliente: ${escapar(u.clientes.nome)}` : ''}</small>
           </div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
-            ${u.perfil === 'cliente' ? `<button onclick="alterarFeedbackCliente(${u.id}, ${u.feedback_ativo === false})" class="btn-small" style="background: ${u.feedback_ativo === false ? '#2980b9' : '#7f8c8d'};" title="Aba Sugestões no portal">${u.feedback_ativo === false ? 'Ativar sugestões' : 'Desativar sugestões'}</button>` : ''}
+            ${u.perfil === 'cliente' && !u.provisoria ? `<button onclick="alterarFeedbackCliente(${u.id}, ${u.feedback_ativo === false})" class="btn-small" style="background: ${u.feedback_ativo === false ? '#2980b9' : '#7f8c8d'};" title="Aba Sugestões no portal">${u.feedback_ativo === false ? 'Ativar sugestões' : 'Desativar sugestões'}</button>` : ''}
             ${u.email !== 'admin@bordaveiro.pt' ? `<button onclick="apagarUtilizador(${u.id})" class="btn-small" style="background: #e74c3c;">Eliminar</button>` : ''}
           </div>
         </div>`;
@@ -702,7 +704,7 @@ function renderizarPedidos() {
         painel.innerHTML += `
       <div class="cartao-pedido${pedidosAbertos.has(p.id) ? ' aberto' : ''}" onclick="alternarDetalhesPedido(event, ${p.id})" style="border-left: 5px solid ${corBorda}; background: white; padding: 15px; margin-bottom: 12px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
         <div style="display:flex; justify-content:space-between; align-items:start; margin-bottom: 8px; gap: 10px; flex-wrap: wrap;">
-          <strong style="font-size: 15px; color: #4A2511;">#${p.id} - ${escapar(p.subtitulo ? p.subtitulo.toUpperCase() : p.descricao)}${ehOrcamento ? ' <span style="font-size:11px; background:#E5A83B; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">ORÇAMENTO</span>' : ''}${doPortal ? ' <span class="badge-portal">PORTAL</span>' : ''}${cancelado ? ' <span class="badge-cancelado">CANCELADO PELO CLIENTE</span>' : ''}${p.faturado && !ehOrcamento && !doPortal && !cancelado ? ' <span style="font-size:11px; background:#2980b9; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">FATURADO' + (p.data_faturado ? ' · ' + formatarData(p.data_faturado) : '') + '</span>' : ''}${p.subtitulo && p.descricao ? `<span style="display:block; font-size:13px; font-weight:normal; color:#8C5E3C; margin-top:2px;">${escapar(p.descricao)}</span>` : ''}</strong>
+          <strong style="font-size: 15px; color: #4A2511;">#${p.id} - ${escapar(p.subtitulo ? p.subtitulo.toUpperCase() : p.descricao)}${ehOrcamento ? ' <span style="font-size:11px; background:#E5A83B; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">ORÇAMENTO</span>' : ''}${doPortal ? ' <span class="badge-portal">PORTAL</span>' : ''}${deConvidado(p) ? ' <span class="badge-convidado">CONVIDADO</span>' : ''}${cancelado ? ' <span class="badge-cancelado">CANCELADO PELO CLIENTE</span>' : ''}${p.faturado && !ehOrcamento && !doPortal && !cancelado ? ' <span style="font-size:11px; background:#2980b9; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">FATURADO' + (p.data_faturado ? ' · ' + formatarData(p.data_faturado) : '') + '</span>' : ''}${p.subtitulo && p.descricao ? `<span style="display:block; font-size:13px; font-weight:normal; color:#8C5E3C; margin-top:2px;">${escapar(p.descricao)}</span>` : ''}</strong>
           <div style="display:flex; gap:6px; flex-wrap: wrap;">${botaoDst}${urlPdf ? `<a href="${escapar(urlPdf)}" target="_blank" class="btn-small" style="background:#c0392b;">PDF guardado</a>` : ''}<button class="btn-small" style="background:#A67B5B;" onclick="gerarPDF(${p.id}, 'cliente', true)">Imprimir via cliente</button><button class="btn-small" style="background:#7a5a40;" onclick="gerarPDF(${p.id}, 'loja', true)">Imprimir via loja</button><button class="btn-small" style="background:#4A2511;" onclick="gerarEtiqueta(${p.id})" title="Papel com local, letra e cor da linha, um por produto">Etiqueta</button></div>
         </div>
         <div class="pedido-corpo${urlsImagem.length > 1 ? ' varias-imagens' : ''}">
