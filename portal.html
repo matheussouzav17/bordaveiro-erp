@@ -135,6 +135,16 @@
         </div>
       </div>
 
+      <!-- O QUE É A ABERTURA DO QUADRO (só para convidados) -->
+      <div id="explicacao-quadro" class="explicacao-quadro">
+        <h3>Abertura do quadro</h3>
+        <p>Na Bordaveiro, cada projeto começa com a programação da sua imagem para bordado: a densidade e a direção dos
+           pontos, a harmonização das cores e a simplificação dos elementos são estudadas ao detalhe, para um bordado
+           equilibrado e tecnicamente irrepreensível.</p>
+        <p>Se ainda não tem o quadro deste bordado, a <strong>abertura do quadro é obrigatória</strong> e é orçamentada
+           pela Bordaveiro conforme a imagem. Se já o tem, indique-o no fim do pedido.</p>
+      </div>
+
       <div id="aviso-provisoria" class="portal-aviso aviso-provisoria">
         <span>Conta provisória: termina quando a encomenda for faturada.</span>
       </div>
@@ -176,6 +186,15 @@
               <label style="display: block; font-weight: bold; margin-bottom: 10px; color: #4A2511;">Ficheiros (opcional)</label>
               <small style="color:#666;">PNG, JPEG, PDF, DST ou EMB — até 6 ficheiros, 15 MB cada:</small><br>
               <input type="file" id="ficheiros" accept=".png,.jpg,.jpeg,.pdf,.dst,.emb" multiple onchange="validarFicheiros(this)" style="font-size: 13px;">
+            </div>
+
+            <div id="pergunta-quadro" class="input-group">
+              <label>Já tem o quadro deste bordado? *</label>
+              <div style="display: flex; gap: 16px; margin-top: 4px;">
+                <label style="font-weight: normal;"><input type="radio" name="tem-quadro" value="sim" onchange="mostrarAvisoQuadro()"> Sim</label>
+                <label style="font-weight: normal;"><input type="radio" name="tem-quadro" value="nao" onchange="mostrarAvisoQuadro()"> Não</label>
+              </div>
+              <small id="aviso-quadro" style="display: none; color: #8C5E3C; font-weight: bold;">A abertura do quadro é obrigatória e será orçamentada pela Bordaveiro</small>
             </div>
 
             <button id="btn-enviar" class="btn" onclick="enviarPedido()">Enviar Pedido</button>

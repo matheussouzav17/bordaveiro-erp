@@ -443,9 +443,17 @@ function abrirModoConvidado() {
     limparFormulario();
 }
 
+const respostaQuadro = () => document.querySelector('input[name="tem-quadro"]:checked')?.value || '';
+
+function mostrarAvisoQuadro() {
+    document.getElementById('aviso-quadro').style.display = respostaQuadro() === 'nao' ? 'block' : 'none';
+}
+
 async function enviarPedidoConvidado(formData, msg) {
     const valor = id => document.getElementById(id).value;
     if (valor('conv-senha') !== valor('conv-senha-2')) throw new Error('As palavras-passe não coincidem.');
+    if (!respostaQuadro()) throw new Error('Indique se já tem o quadro do bordado.');
+    formData.append('tem_quadro', respostaQuadro());
     ['nome', 'email', 'telefone', 'nif', 'senha'].forEach(campo => formData.append(campo, valor(`conv-${campo}`)));
 
     const res = await fetch(`${URL_API}/portal/convidado`, { method: 'POST', body: formData });
@@ -524,6 +532,7 @@ const tipoFicheiro = url => (nomeFicheiro(url).split('.').pop() || '').toUpperCa
 function estadoCliente(p) {
     if (p.status === 'Pedido Cliente') return { texto: contaProvisoria ? 'A aguardar orçamento' : 'A aguardar confirmação', cor: '#E5A83B' };
     if (p.status === ESTADO_ORCAMENTO_ENVIADO) return { texto: 'Orçamento pronto', cor: '#2980b9' };
+    if (p.status === ESTADO_AGUARDA_PAGAMENTO) return { texto: 'A aguardar pagamento', cor: '#C98A1B' };
     if (p.status === 'Cancelado') return { texto: 'Cancelado', cor: '#95a5a6' };
     if (p.status === 'Concluído') return { texto: 'Pronto', cor: '#27ae60' };
     // Confirmado: fica em espera até a Bordaveiro marcar que entrou em produção
@@ -544,7 +553,8 @@ function caixaOrcamento(p) {
     return `
       <div class="portal-aviso" style="display: block;">
         <div><strong>Total: ${euro(p.valor)}</strong> (IVA incluído)</div>
-        ${p.prazo_dias ? `<div>Entrega em ${p.prazo_dias} dias após aprovar.</div>` : ''}
+        ${linhaPagamento(p)}
+        ${p.prazo_dias ? `<div>Entrega em ${p.prazo_dias} dias após a Bordaveiro receber o pagamento.</div>` : ''}
         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
           ${pdf ? `<a class="btn-small" style="background: #A67B5B; text-decoration: none;" href="${escapar(pdf)}" target="_blank" onclick="event.stopPropagation()">Descarregar PDF</a>` : ''}
           <button class="btn-small" style="background: #27ae60;" onclick="aprovarOrcamento(${p.id})">Aprovar orçamento</button>
@@ -553,21 +563,38 @@ function caixaOrcamento(p) {
       </div>`;
 }
 
+// Condição de pagamento e, se não for tudo no ato, o valor a pagar no ato
+function linhaPagamento(p) {
+    if (!p.condicao_pagamento) return '';
+    const noAto = p.condicao_pagamento !== 'total' ? ` · No ato: ${euro(valorNoAto(p.valor, p.condicao_pagamento))}` : '';
+    return `<div>Pagamento: ${escapar(textoCondicao(p.condicao_pagamento))}${noAto}</div>`;
+}
+
+// Orçamento aprovado: só passa a pedido quando a Bordaveiro receber o pagamento
+function caixaAguardaPagamento(p) {
+    return `
+      <div class="portal-aviso" style="display: block;">
+        <div><strong>Total: ${euro(p.valor)}</strong> (IVA incluído)</div>
+        ${linhaPagamento(p)}
+        <div style="margin-top: 6px;"><strong>O pedido é oficializado quando a Bordaveiro receber o pagamento</strong></div>
+      </div>`;
+}
+
 async function aprovarOrcamento(id) {
-    if (!confirm(`Aprovar o orçamento nº ${id}? O prazo de entrega começa a contar hoje.`)) return;
+    if (!confirm(`Aprovar o orçamento nº ${id}?`)) return;
     try {
         // Envia o valor e o prazo que estão no ecrã: se a Bordaveiro os mudou entretanto, o servidor não aprova
         const p = pedidosPortal.find(item => item.id === id) || {};
         const res = await api(`${URL_API}/portal/pedidos/${id}/aprovar`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ valor: p.valor, prazo_dias: p.prazo_dias })
+            body: JSON.stringify({ valor: p.valor, prazo_dias: p.prazo_dias, condicao_pagamento: p.condicao_pagamento || null })
         });
         const dados = await res.json();
         if (!res.ok) throw new Error(dados.erro);
         // Foi o próprio cliente que mudou o estado: não há nada a avisar
-        estadosVistos[id] = estadoCliente({ status: 'Pendente' }).texto;
-        alert(`Orçamento aprovado. Entrega prevista para ${formatarData(dados.data_entrega)}.`);
+        estadosVistos[id] = estadoCliente({ status: ESTADO_AGUARDA_PAGAMENTO }).texto;
+        alert('Orçamento aprovado. O pedido é oficializado quando a Bordaveiro receber o pagamento.');
     } catch (e) {
         if (e.message !== 'Sessão expirada') alert(e.message || 'Não foi possível aprovar o orçamento.');
     }
@@ -576,6 +603,7 @@ async function aprovarOrcamento(id) {
 
 function avisoCancelar(p) {
     if (p.status === ESTADO_ORCAMENTO_ENVIADO && contaProvisoria) return caixaOrcamento(p);
+    if (p.status === ESTADO_AGUARDA_PAGAMENTO && contaProvisoria) return caixaAguardaPagamento(p);
     if (!podeCancelar(p, contaProvisoria)) return '';
     const texto = temNovaData(p)
         ? 'A Bordaveiro indicou uma nova data de entrega. Se não lhe convier, pode cancelar o pedido.'
@@ -721,7 +749,7 @@ const ABAS_ESTADO = {
     pronto: { nome: 'prontos', eh: p => p.status === 'Concluído' },
     producao: { nome: 'em produção', eh: p => p.status === 'Pendente' && !!p.em_producao },
     // Em espera: ainda por confirmar, ou confirmado mas ainda não entrou em produção
-    espera: { nome: 'em espera', eh: p => p.status === 'Pedido Cliente' || p.status === ESTADO_ORCAMENTO_ENVIADO || (p.status === 'Pendente' && !p.em_producao) }
+    espera: { nome: 'em espera', eh: p => p.status === 'Pedido Cliente' || p.status === ESTADO_ORCAMENTO_ENVIADO || p.status === ESTADO_AGUARDA_PAGAMENTO || (p.status === 'Pendente' && !p.em_producao) }
 };
 
 function alternarFiltroEstado(estado) {
