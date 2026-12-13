@@ -2612,7 +2612,10 @@ async function gerarPDF(id, via = 'cliente', imprimir = false, descarregar = tru
             ['n', 'Para que o bordado tenha um bom resultado, é imprescindível que o material (tecido) tenha boa\n  qualidade/gramagem.']
         ]],
         ['3. Responsabilidades e Riscos', [
-            ['vb', 'Como o bordado é eletrónico, não nos responsabilizamos caso ocorram acidentes na execução\n  do trabalho que acabem por danificar o têxtil. O Cliente é responsável por repor a peça.'],
+            // Só quando o artigo é do cliente: se a peça é fornecida pela Bordaveiro, o cliente não a tem de repor
+            ...(p.origem_artigo === 'Bordaveiro' ? [] : [
+                ['vb', 'Como o bordado é eletrónico, não nos responsabilizamos caso ocorram acidentes na execução\n  do trabalho que acabem por danificar o têxtil. O Cliente é responsável por repor a peça.']
+            ]),
             ['vb', 'É da responsabilidade do Cliente os custos com transportes.'],
             ['vb', 'Não nos responsabilizamos por atrasos, danos ou extravios no transporte.']
         ]],
