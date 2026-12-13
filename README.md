@@ -18,6 +18,7 @@ Funciona no browser e pode ser instalado no telemóvel como app (PWA).
 - **Ficheiros** de cada pedido: imagens PNG e matrizes de bordado DST.
 - **Registo rápido DP** para pedidos de parceiros (sem IVA).
 - **Aba Portal** com os pedidos feitos pelos clientes, para confirmar a data de entrega e o valor.
+- **Orçamento de convidado**: preço por produto, prazo (7, 10, 15, 20 ou 30 dias a contar da aprovação), PDF guardado, botão "Avisar por WhatsApp" e "Aprovar em nome do cliente".
 - **Avisos com som** quando um cliente faz ou cancela um pedido no portal.
 - **Stock**: fardas, linhas de bordar e roupa de bebé.
 - **Estatísticas** e exportação de relatórios para Excel.
@@ -27,7 +28,8 @@ Funciona no browser e pode ser instalado no telemóvel como app (PWA).
 
 ### Portal do Cliente
 - Novo pedido com produtos, imagens, PDF e matrizes de bordado (PNG, JPG, PDF, DST, EMB).
-- **Pedido de orçamento sem conta**: quem ainda não é cliente faz o pedido (sem data, que é sempre indicada pela Bordaveiro) e fica com uma conta provisória para o acompanhar, até o pedido ser faturado ou cancelado.
+- **Pedido de orçamento sem conta**: quem ainda não é cliente faz o pedido (com NIF e sem data, que é sempre indicada pela Bordaveiro) e fica com uma conta provisória para o acompanhar, até o pedido ser faturado ou cancelado. Recebe o orçamento com o valor e o PDF, e aprova ou recusa no portal; o prazo de entrega começa a contar no dia da aprovação.
+- Novo pedido com título, nome, cor do artigo, tamanhos (ou "Tamanho único"), local e tamanho do bordado (cm) obrigatórios.
 - Acompanhamento do estado de cada pedido, com aviso e som quando o estado muda.
 - Cancelamento enquanto o pedido aguarda confirmação ou quando a Bordaveiro propõe outra data.
 - Recuperação da palavra-passe, autorizada pelo administrador.
@@ -96,7 +98,7 @@ O projeto precisa de:
 
 - **Tabelas:** `pedidos`, `clientes`, `estoque`, `utilizadores`, `feedback`, `recuperacoes_senha`.
 - **Buckets de Storage:** `imagens` (PNG/JPG) e `matrizes` (DST, EMB e PDF).
-- **Migrações:** os ficheiros de `migracoes/` (por ordem dos números) no SQL Editor do Supabase. A `05_conta_provisoria.sql` é precisa para os pedidos de orçamento sem conta.
+- **Migrações:** os ficheiros de `migracoes/` (por ordem dos números) no SQL Editor do Supabase. A `05_conta_provisoria.sql` e a `06_orcamento_convidado.sql` são precisas para os pedidos de orçamento sem conta.
 
 ## Estados de um pedido
 
@@ -106,6 +108,7 @@ O projeto precisa de:
 | `Pedido Cliente` | Feito no portal, aguarda confirmação da Bordaveiro |
 | `Pendente` | Confirmado, em produção |
 | `Concluído` | Pronto para entrega |
+| `Orçamento Enviado` | Orçamento de convidado com preço e prazo, à espera de aprovação no portal |
 | `Cancelado` | Cancelado pelo cliente no portal |
 
 ## Segurança

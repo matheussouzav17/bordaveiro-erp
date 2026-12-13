@@ -42,6 +42,8 @@ async function apiAlterar(url, opcoes, mensagemErro) {
 // Estado dos pedidos enviados pelos clientes no portal, antes de a equipa os confirmar
 const ESTADO_PORTAL = 'Pedido Cliente';
 // Pedido feito por quem pediu orçamento sem conta (conta provisória no portal)
+// Orçamento de convidado à espera de aprovação (ESTADO_ORCAMENTO_ENVIADO vem de regras-portal.js)
+const aguardaAprovacao = p => p.status === ESTADO_ORCAMENTO_ENVIADO;
 const deConvidado = p => [].concat(p.clientes?.utilizadores || []).some(u => u.provisoria);
 // Pedidos do portal cancelados pelo cliente (aparecem na aba Portal e não contam nas estatísticas)
 const ESTADO_CANCELADO = 'Cancelado';
@@ -533,16 +535,18 @@ function avisarPedidosPortal(pedidos) {
     // Pedido do portal ainda não visto, ou pedido que passou a cancelado pelo cliente
     const novos = pedidos.filter(p => p.status === ESTADO_PORTAL && estadosVistos[p.id] !== ESTADO_PORTAL);
     const cancelados = pedidos.filter(p => p.status === ESTADO_CANCELADO && estadosVistos[p.id] && estadosVistos[p.id] !== ESTADO_CANCELADO);
+    const aprovados = pedidos.filter(p => p.status === 'Pendente' && estadosVistos[p.id] === ESTADO_ORCAMENTO_ENVIADO);
     pedidos.forEach(p => estadosVistos[p.id] = p.status);
     // O localStorage é limpo ao terminar sessão; sem estados guardados não há nada a perder
     try { localStorage.setItem(CHAVE_ESTADOS, JSON.stringify(estadosVistos)); } catch (e) { /* só perde o aviso com o painel fechado */ }
 
-    if (!novos.length && !cancelados.length) return;
+    if (!novos.length && !cancelados.length && !aprovados.length) return;
     const nome = p => p.clientes ? p.clientes.nome : 'Cliente';
     // Muitos de uma vez (por exemplo, no primeiro acesso) ficam num só aviso
     if (novos.length > 3) mostrarAvisoPainel(`${novos.length} pedidos do portal`, 'Aguardam confirmação.', '#2980b9');
     else novos.forEach(p => mostrarAvisoPainel(`Novo pedido nº ${p.id}`, `${escapar(nome(p))} fez um pedido pelo portal.`, '#2980b9'));
     cancelados.forEach(p => mostrarAvisoPainel(`Pedido nº ${p.id} cancelado`, `${escapar(nome(p))} cancelou o pedido no portal.`, '#c0392b'));
+    aprovados.forEach(p => mostrarAvisoPainel(`Orçamento nº ${p.id} aprovado`, `${escapar(nome(p))} aprovou o orçamento.`, '#27ae60'));
     tocarSinal();
 }
 
@@ -596,7 +600,7 @@ function renderizarPedidos() {
 
     const totalOrcamentos = pedidosGlobais.filter(p => p.status === 'Orçamento').length;
     document.getElementById('tab-orcamentos').innerText = totalOrcamentos > 0 ? `Orçamentos (${totalOrcamentos})` : 'Orçamentos';
-    const totalPortal = pedidosGlobais.filter(p => [ESTADO_PORTAL, ESTADO_CANCELADO].includes(p.status)).length;
+    const totalPortal = pedidosGlobais.filter(p => [ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_CANCELADO].includes(p.status)).length;
     document.getElementById('tab-portal').innerText = totalPortal > 0 ? `Portal (${totalPortal})` : 'Portal';
 
     const textoPesquisa = document.getElementById('pesquisa-pedidos').value.toLowerCase();
@@ -606,9 +610,9 @@ function renderizarPedidos() {
     const filtrados = pedidosGlobais.filter(p => {
         let naAba;
         if (abaAtual === 'orcamentos') naAba = p.status === 'Orçamento';
-        else if (abaAtual === 'portal') naAba = [ESTADO_PORTAL, ESTADO_CANCELADO].includes(p.status);
+        else if (abaAtual === 'portal') naAba = [ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_CANCELADO].includes(p.status);
         else if (abaAtual === 'concluidos') naAba = p.status === 'Concluído';
-        else naAba = !['Concluído', 'Orçamento', ESTADO_PORTAL, ESTADO_CANCELADO].includes(p.status);
+        else naAba = !['Concluído', 'Orçamento', ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_CANCELADO].includes(p.status);
         const desc = p.descricao ? p.descricao.toLowerCase() : '';
         const nomeCli = p.clientes && p.clientes.nome ? p.clientes.nome.toLowerCase() : '';
         const subtitulo = p.subtitulo ? p.subtitulo.toLowerCase() : '';
@@ -645,11 +649,18 @@ function renderizarPedidos() {
     filtrados.forEach(p => {
         const ehOrcamento = p.status === 'Orçamento';
         const doPortal = p.status === ESTADO_PORTAL;
+        const aguarda = aguardaAprovacao(p);
         const cancelado = p.status === ESTADO_CANCELADO;
-        const corBorda = p.status === 'Concluído' ? '#27ae60' : ehOrcamento ? '#E5A83B' : doPortal ? '#2980b9' : cancelado ? '#c0392b' : '#8C5E3C';
+        const corBorda = p.status === 'Concluído' ? '#27ae60' : ehOrcamento ? '#E5A83B' : (doPortal || aguarda) ? '#2980b9' : cancelado ? '#c0392b' : '#8C5E3C';
 
         const btnConcluir = cancelado
             ? ''
+            : aguarda
+            ? `<button class="btn-small" style="background:#2980b9;" onclick="abrirEnviarOrcamento(${p.id})">Enviar orçamento</button>
+               <button class="btn-small" style="background:#25D366;" onclick="avisarOrcamentoWhatsApp(${p.id})">Avisar por WhatsApp</button>
+               <button class="btn-small" style="background:#27ae60;" onclick="aprovarOrcamentoConvidado(${p.id})">Aprovar em nome do cliente</button>`
+            : doPortal && deConvidado(p)
+            ? `<button class="btn-small" style="background:#2980b9;" onclick="abrirEnviarOrcamento(${p.id})">Enviar orçamento</button>`
             : doPortal
             ? `<button class="btn-small" style="background:#2980b9;" onclick="abrirConfirmarPortal(${p.id})">Confirmar pedido</button>`
             : ehOrcamento
@@ -666,7 +677,7 @@ function renderizarPedidos() {
             btnWhatsApp = `<button class="btn-small" style="background:#25D366;" onclick="window.open(this.dataset.link, '_blank')" data-link="${escapar(link)}">Notificar cliente</button>`;
         }
 
-        const btnFaturado = (ehOrcamento || doPortal || cancelado)
+        const btnFaturado = (ehOrcamento || doPortal || aguarda || cancelado)
             ? ''
             : p.faturado
             ? `<button class="btn-small" style="background:#7f8c8d;" onclick="mudarFaturado(${p.id}, false)" title="Voltar a marcar como por faturar">Desfazer faturado</button>
@@ -681,7 +692,8 @@ function renderizarPedidos() {
             ? `<button class="btn-small" style="background:#7f8c8d;" onclick="mudarProducao(${p.id}, false)" title="Voltar a marcar como em espera">Desfazer produção</button>`
             : `<button class="btn-small" style="background:#8C5E3C;" onclick="mudarProducao(${p.id}, true)" title="Marcar que o pedido entrou em produção">Em produção</button>`;
 
-        const btnEditar = `<button class="btn-small" style="background:#f39c12;" onclick="abrirEditarPedido(${p.id})">Editar</button>`;
+        // Um orçamento à espera de aprovação só muda com "Enviar orçamento"
+        const btnEditar = aguarda ? '' : `<button class="btn-small" style="background:#f39c12;" onclick="abrirEditarPedido(${p.id})">Editar</button>`;
 
         const [urlPdf] = lerUrls(p.arquivo_pdf);
         const urlsDst = lerUrls(p.arquivo_dst);
@@ -704,7 +716,7 @@ function renderizarPedidos() {
         painel.innerHTML += `
       <div class="cartao-pedido${pedidosAbertos.has(p.id) ? ' aberto' : ''}" onclick="alternarDetalhesPedido(event, ${p.id})" style="border-left: 5px solid ${corBorda}; background: white; padding: 15px; margin-bottom: 12px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
         <div style="display:flex; justify-content:space-between; align-items:start; margin-bottom: 8px; gap: 10px; flex-wrap: wrap;">
-          <strong style="font-size: 15px; color: #4A2511;">#${p.id} - ${escapar(p.subtitulo ? p.subtitulo.toUpperCase() : p.descricao)}${ehOrcamento ? ' <span style="font-size:11px; background:#E5A83B; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">ORÇAMENTO</span>' : ''}${doPortal ? ' <span class="badge-portal">PORTAL</span>' : ''}${deConvidado(p) ? ' <span class="badge-convidado">CONVIDADO</span>' : ''}${cancelado ? ' <span class="badge-cancelado">CANCELADO PELO CLIENTE</span>' : ''}${p.faturado && !ehOrcamento && !doPortal && !cancelado ? ' <span style="font-size:11px; background:#2980b9; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">FATURADO' + (p.data_faturado ? ' · ' + formatarData(p.data_faturado) : '') + '</span>' : ''}${p.subtitulo && p.descricao ? `<span style="display:block; font-size:13px; font-weight:normal; color:#8C5E3C; margin-top:2px;">${escapar(p.descricao)}</span>` : ''}</strong>
+          <strong style="font-size: 15px; color: #4A2511;">#${p.id} - ${escapar(p.subtitulo ? p.subtitulo.toUpperCase() : p.descricao)}${ehOrcamento ? ' <span style="font-size:11px; background:#E5A83B; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">ORÇAMENTO</span>' : ''}${doPortal ? ' <span class="badge-portal">PORTAL</span>' : ''}${aguarda ? ' <span class="badge-portal">A AGUARDAR APROVAÇÃO</span>' : ''}${deConvidado(p) ? ' <span class="badge-convidado">CONVIDADO</span>' : ''}${cancelado ? ' <span class="badge-cancelado">CANCELADO PELO CLIENTE</span>' : ''}${p.faturado && !ehOrcamento && !doPortal && !cancelado ? ' <span style="font-size:11px; background:#2980b9; color:white; padding:2px 6px; border-radius:4px; margin-left:4px;">FATURADO' + (p.data_faturado ? ' · ' + formatarData(p.data_faturado) : '') + '</span>' : ''}${p.subtitulo && p.descricao ? `<span style="display:block; font-size:13px; font-weight:normal; color:#8C5E3C; margin-top:2px;">${escapar(p.descricao)}</span>` : ''}</strong>
           <div style="display:flex; gap:6px; flex-wrap: wrap;">${botaoDst}${urlPdf ? `<a href="${escapar(urlPdf)}" target="_blank" class="btn-small" style="background:#c0392b;">PDF guardado</a>` : ''}<button class="btn-small" style="background:#A67B5B;" onclick="gerarPDF(${p.id}, 'cliente', true)">Imprimir via cliente</button><button class="btn-small" style="background:#7a5a40;" onclick="gerarPDF(${p.id}, 'loja', true)">Imprimir via loja</button><button class="btn-small" style="background:#4A2511;" onclick="gerarEtiqueta(${p.id})" title="Papel com local, letra e cor da linha, um por produto">Etiqueta</button></div>
         </div>
         <div class="pedido-corpo${urlsImagem.length > 1 ? ' varias-imagens' : ''}">
@@ -789,7 +801,7 @@ function limparFiltroCalendarioPedidos() {
 
 // --- Produtos do pedido com IVA ---
 // "Letra: X · Local: Y" de um produto (vazio se não tiver nenhum dos dois)
-const letraLocal = i => [i.letra && `Letra: ${i.letra}`, i.local && `Local: ${i.local}`].filter(Boolean).join(' · ');
+const letraLocal = i => [i.letra && `Letra: ${i.letra}`, i.local && `Local: ${i.local}`, i.tamanho_bordado && `Bordado: ${i.tamanho_bordado} cm`].filter(Boolean).join(' · ');
 // "Cor: X · Masculino · Tamanhos: Y" de um produto (vazio se não tiver nenhum)
 const corTamanhos = i => [i.cor && `Cor: ${i.cor}`, i.genero, i.tamanhos && `Tamanhos: ${i.tamanhos}`].filter(Boolean).join(' · ');
 
@@ -834,12 +846,14 @@ function preencherPrecoIva(div, item) {
 }
 
 // --- Tamanhos do produto: uma quantidade por tamanho, guardadas como "3 S, 3 M, 1 XL" ---
-const TAMANHOS = ['Infantil', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL'];
+const TAMANHOS = ['Infantil', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', 'Único'];
+// Artigos sem tamanho (bonés, sacos...) usam "Tamanho único", guardado como "2 Único"
+const nomeTamanho = t => (t === 'Único' ? 'Tamanho único' : t);
 
 const camposTamanhos = () => `
       <small>Tamanhos (quantidade de cada)</small>
       <div class="item-tamanhos">${TAMANHOS.map(t => `
-        <label><span>${t}</span><input type="number" min="0" step="1" placeholder="0" data-tamanho="${t}" oninput="somarTamanhos(this)"></label>`).join('')}
+        <label><span>${nomeTamanho(t)}</span><input type="number" min="0" step="1" placeholder="0" data-tamanho="${t}" oninput="somarTamanhos(this)"></label>`).join('')}
       </div>`;
 
 const lerTamanhos = div => [...div.querySelectorAll('[data-tamanho]')]
@@ -1467,6 +1481,141 @@ function abrirConfirmarPortal(id) {
     modal.style.display = 'flex';
 }
 
+// ==========================================
+// ORÇAMENTO DE CONVIDADO
+// A equipa põe o preço de cada produto e o prazo; o pedido passa a "Orçamento Enviado", o PDF é gerado e
+// guardado, e a equipa avisa o convidado por WhatsApp. O prazo só conta quando o orçamento é aprovado.
+// ==========================================
+const MODOS_IVA_ORCAMENTO = [['acrescentar', 'Acrescentar IVA'], ['incluido', 'Preço já com IVA'], ['sem', 'Sem IVA']];
+
+function abrirEnviarOrcamento(id) {
+    const p = pedidosGlobais.find(item => item.id === id);
+    if (!p) return;
+
+    let modal = document.getElementById('modal-enviar-orcamento');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-enviar-orcamento';
+        modal.className = 'modal-overlay';
+        document.body.appendChild(modal);
+    }
+
+    const itens = Array.isArray(p.itens) ? p.itens : [];
+    const prazoAtual = PRAZOS_ORCAMENTO.includes(p.prazo_dias) ? p.prazo_dias : 15;
+    modal.innerHTML = `
+      <div class="modal-content">
+        <button class="btn-fechar-modal" onclick="document.getElementById('modal-enviar-orcamento').style.display='none'">X</button>
+        <h3>Orçamento do pedido #${p.id}</h3>
+        <p style="margin-top: -8px; color: #666; font-size: 13px;">Convidado: <strong>${p.clientes ? escapar(p.clientes.nome) : 'Desconhecido'}</strong></p>
+
+        <div class="caixa-produtos" id="orcamento-itens">
+          ${itens.map((i, n) => `
+            <div class="item-pedido" data-qtd="${parseInt(i.quantidade) || 1}">
+              <strong>${escapar(i.quantidade)} × ${escapar(i.nome)}</strong>
+              ${corTamanhos(i) ? `<br><small>${escapar(corTamanhos(i))}</small>` : ''}
+              ${letraLocal(i) ? `<br><small>${escapar(letraLocal(i))}</small>` : ''}
+              <div class="item-linha" style="margin-top: 6px;">
+                <div><small>Preço unitário (€)</small><input type="number" class="orc-preco" min="0" step="0.01" placeholder="0.00" value="${i.preco_com_iva || i.preco || ''}" oninput="atualizarTotalOrcamento()"></div>
+                <div><small>IVA</small><select class="orc-modo" onchange="atualizarTotalOrcamento()">${MODOS_IVA_ORCAMENTO.map(([valor, texto]) =>
+                    `<option value="${valor}"${(i.modo_iva || 'acrescentar') === valor ? ' selected' : ''}>${texto}</option>`).join('')}</select></div>
+              </div>
+              <small>Total do produto: <strong class="orc-subtotal">€ 0.00</strong></small>
+            </div>`).join('')}
+          <div class="totais-iva">
+            <div><span>Sem IVA</span><strong id="orc-sem-iva">€ 0.00</strong></div>
+            <div><span>IVA</span><strong id="orc-iva">€ 0.00</strong></div>
+            <div class="total-final"><span>Total com IVA</span><strong id="orc-total">€ 0.00</strong></div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label>Prazo de entrega (conta a partir da aprovação do cliente)</label>
+          <select id="orc-prazo">${PRAZOS_ORCAMENTO.map(d => `<option value="${d}"${d === prazoAtual ? ' selected' : ''}>${d} dias</option>`).join('')}</select>
+        </div>
+
+        <button class="btn" style="background: #2980b9;" id="btn-gravar-orcamento" onclick="gravarOrcamento(${p.id})">Gravar e gerar PDF</button>
+        <div id="orc-whatsapp" style="margin-top: 10px; text-align: center;"></div>
+        <p id="msg-enviar-orcamento" style="font-size:13px; text-align:center; margin-top:10px; font-weight: bold;"></p>
+      </div>`;
+
+    modal.style.display = 'flex';
+    atualizarTotalOrcamento();
+}
+
+function lerPrecosOrcamento() {
+    return [...document.querySelectorAll('#orcamento-itens .item-pedido')].map(div => ({
+        div,
+        quantidade: parseInt(div.dataset.qtd) || 1,
+        preco: parseFloat(div.querySelector('.orc-preco').value) || 0,
+        modo_iva: div.querySelector('.orc-modo').value
+    }));
+}
+
+function atualizarTotalOrcamento() {
+    const linhas = lerPrecosOrcamento().map(l => ({ ...l, ...calcularItemIva(l.quantidade, l.preco, l.modo_iva) }));
+    linhas.forEach(l => l.div.querySelector('.orc-subtotal').innerText = `€ ${l.com_iva.toFixed(2)}`);
+    const t = totaisItens(linhas);
+    document.getElementById('orc-sem-iva').innerText = `€ ${t.semIva.toFixed(2)}`;
+    document.getElementById('orc-iva').innerText = `€ ${t.iva.toFixed(2)}`;
+    document.getElementById('orc-total').innerText = `€ ${t.comIva.toFixed(2)}`;
+}
+
+async function gravarOrcamento(id) {
+    const msg = document.getElementById('msg-enviar-orcamento');
+    const botao = document.getElementById('btn-gravar-orcamento');
+    const precos = lerPrecosOrcamento().map(({ preco, modo_iva }) => ({ preco, modo_iva }));
+    if (precos.some(p => !(p.preco > 0))) { msg.style.color = 'red'; msg.innerText = 'Indique o preço de todos os produtos.'; return; }
+
+    try {
+        botao.disabled = true;
+        msg.style.color = '#8C5E3C'; msg.innerText = 'A gravar o orçamento...';
+        const res = await api(`${URL_API}/pedidos/${id}/orcamento`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ precos, prazo_dias: parseInt(document.getElementById('orc-prazo').value) })
+        });
+        const dados = await res.json();
+        if (!res.ok) throw new Error(dados.erro);
+
+        msg.innerText = 'A gerar o PDF...';
+        await carregarPedidos();
+        await gerarPDF(id);
+        await carregarPedidos();
+        msg.style.color = 'green';
+        msg.innerText = 'Orçamento gravado e PDF guardado. Avise o cliente:';
+        document.getElementById('orc-whatsapp').innerHTML =
+            `<button class="btn-small" style="background:#25D366;" onclick="avisarOrcamentoWhatsApp(${id})">Avisar por WhatsApp</button>`;
+    } catch (e) {
+        msg.style.color = 'red';
+        msg.innerText = e.message && e.message !== 'Sessão expirada' ? e.message : 'Não foi possível gravar o orçamento.';
+    } finally {
+        botao.disabled = false;
+    }
+}
+
+function avisarOrcamentoWhatsApp(id) {
+    const p = pedidosGlobais.find(item => item.id === id);
+    if (!p || !p.clientes || !p.clientes.telefone) { alert('Este cliente não tem telefone.'); return; }
+    const valor = (parseFloat(p.valor) || 0).toFixed(2).replace('.', ',');
+    const texto = `Olá ${p.clientes.nome}, o seu orçamento nº ${p.id} da Bordaveiro está pronto: ${valor} €. Veja o PDF e aprove em ${location.origin}/portal`;
+    window.open(ligacaoWhatsApp(p.clientes.telefone, texto), '_blank');
+}
+
+async function aprovarOrcamentoConvidado(id) {
+    if (!confirm(`Aprovar o orçamento nº ${id} em nome do cliente? O prazo de entrega começa a contar hoje.`)) return;
+    try {
+        const res = await api(`${URL_API}/pedidos/${id}/aprovar-orcamento`, { method: 'PATCH' });
+        const dados = await res.json();
+        if (!res.ok) throw new Error(dados.erro);
+        // Foi a equipa que aprovou: não há nada a avisar
+        estadosVistos[id] = 'Pendente';
+        alert(`Orçamento aprovado. Entrega prevista para ${formatarData(dados.data_entrega)}.`);
+    } catch (e) {
+        if (e.message !== 'Sessão expirada') alert(e.message || 'Não foi possível aprovar o orçamento.');
+    }
+    carregarPedidos();
+}
+
 // O valor é obrigatório e introduzido sem IVA; o pedido guarda o total com IVA
 function valoresConfirmacao() {
     const semIva = arred(parseFloat(document.getElementById('confirmar-valor').value) || 0);
@@ -1842,7 +1991,7 @@ function pedidosDoPeriodo() {
     const fim = document.getElementById('stat-data-fim').value;
     const fat = document.getElementById('stat-faturacao').value;
     return pedidosGlobais.filter(p => {
-        if (['Orçamento', ESTADO_PORTAL, ESTADO_CANCELADO].includes(p.status)) return false;
+        if (['Orçamento', ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_CANCELADO].includes(p.status)) return false;
         if (fat === 'faturado' && !p.faturado) return false;
         if (fat === 'a-faturar' && p.faturado) return false;
         if (!inicio && !fim) return true;
@@ -2078,10 +2227,16 @@ async function gerarPDF(id, via = 'cliente', imprimir = false) {
     const nomeCliente = p.clientes ? p.clientes.nome : 'Desconhecido';
     const telefone = p.clientes && p.clientes.telefone ? p.clientes.telefone : '-';
     const dataDoc = p.data_pedido ? formatarData(p.data_pedido.slice(0, 10)) : new Date().toLocaleDateString('pt-PT');
-    const dataEntrega = p.data_entrega ? formatarData(p.data_entrega) : 'a combinar';
+    // Orçamento de convidado ainda por aprovar: o prazo conta a partir da aprovação
+    const prazoPorAprovar = p.prazo_dias && !p.data_aprovacao;
+    const dataEntrega = prazoPorAprovar
+        ? `${p.prazo_dias} dias após a aprovação do orçamento`
+        : p.data_entrega ? formatarData(p.data_entrega) : 'a combinar';
     // prazo em dias corridos entre a data do pedido e a data de entrega definida
-    const diasPrazo = p.data_entrega && p.data_pedido
-        ? Math.round((Date.parse(p.data_entrega.slice(0, 10)) - Date.parse(p.data_pedido.slice(0, 10))) / 86400000)
+    // (num orçamento de convidado aprovado, entre a aprovação e a entrega)
+    const inicioPrazo = p.data_aprovacao || p.data_pedido;
+    const diasPrazo = !prazoPorAprovar && p.data_entrega && inicioPrazo
+        ? Math.round((Date.parse(p.data_entrega.slice(0, 10)) - Date.parse(inicioPrazo.slice(0, 10))) / 86400000)
         : null;
     const textoPrazo = diasPrazo > 0 ? ` (${diasPrazo} ${diasPrazo === 1 ? 'dia' : 'dias'})` : '';
     const qtd = parseInt(p.quantidade_artigo) || 1;
@@ -2245,7 +2400,7 @@ async function gerarPDF(id, via = 'cliente', imprimir = false) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(0, 0, 0);
-        doc.text(`Entrega: ${dataEntrega}${textoPrazo}`, MARGEM, y);
+        doc.text(prazoPorAprovar ? `Prazo de entrega: ${dataEntrega}` : `Entrega: ${dataEntrega}${textoPrazo}`, MARGEM, y);
 
         // declaração de concordância, logo acima da assinatura
         const declaracao = doc.splitTextToSize(
