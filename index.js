@@ -400,7 +400,10 @@ const contasVerificadas = new Map(); // id -> momento da última verificação
 async function contaAtiva(req, res, next) {
   const id = String(req.utilizador.id);
   if (Date.now() - (contasVerificadas.get(id) || 0) < 60 * 1000) return next();
-  const { data, error } = await supabase.from('utilizadores').select('id, provisoria, cliente_id').eq('id', id).maybeSingle();
+  const consultar = colunas => supabase.from('utilizadores').select(colunas).eq('id', id).maybeSingle();
+  let { data, error } = await consultar('id, provisoria, cliente_id');
+  // Sem a migração 05 a coluna provisoria ainda não existe: continua a verificar só se a conta existe
+  if (error && error.code === '42703') ({ data, error } = await consultar('id'));
   if (!error && !data) return res.status(401).json({ erro: 'Sessão terminada. Inicie sessão novamente.' });
   // Conta provisória: deixa de entrar quando o pedido é faturado ou cancelado, mesmo com a sessão aberta
   if (!error && data.provisoria) {
@@ -432,7 +435,19 @@ const limiteConvidado = rateLimit({
   message: { erro: 'Demasiadas tentativas. Aguarde 15 minutos e tente novamente.' }
 });
 
-app.post('/portal/convidado', limiteConvidado, (req, res, next) => receberFicheirosPortal(req, res, next), async (req, res) => {
+// Teto para todos os visitantes juntos (só conta pedidos aceites), para o formulário público não servir
+// para criar contas e encher o Storage em massa, mesmo a partir de vários endereços
+const limiteConvidadoGlobal = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: 20,
+  keyGenerator: () => 'todos',
+  skipFailedRequests: true,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { erro: 'Recebemos muitos pedidos hoje. Tente amanhã ou contacte a Bordaveiro.' }
+});
+
+app.post('/portal/convidado', limiteConvidadoGlobal, limiteConvidado,(req, res, next) => receberFicheirosPortal(req, res, next), async (req, res) => {
   const itens = itensDoCliente(req.body.itens);
   if (!itens.length) return res.status(400).json({ erro: 'Indique pelo menos um produto.' });
   const { erro, dados } = validarConvidado(req.body);
