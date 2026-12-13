@@ -9,8 +9,9 @@ const crypto = require('crypto');
 const { rateLimit } = require('express-rate-limit');
 const { criarToken, autenticar, apenasAdmin, apenasEquipa, apenasCliente } = require('./auth');
 const {
-  validarConvidado, validarPedidoPortal, contaProvisoriaAtiva, podeCancelar, aplicarPrecos, hojeEmLisboa,
-  dataEntregaAprovada, PRAZOS_ORCAMENTO, ESTADO_ORCAMENTO_ENVIADO
+  validarConvidado, validarPedidoPortal, contaProvisoriaAtiva, podeCancelar, hojeEmLisboa, dataEntregaAprovada,
+  montarOrcamento, pagamentoOficializacao, PRAZOS_ORCAMENTO, CONDICOES_PAGAMENTO, ESTADO_ORCAMENTO_ENVIADO,
+  ESTADO_AGUARDA_PAGAMENTO
 } = require('./regras-portal');
 
 const app = express();
@@ -455,6 +456,7 @@ app.post('/portal/convidado', limiteConvidadoGlobal, limiteConvidado,(req, res, 
   if (erroPedido) return res.status(400).json({ erro: erroPedido });
   const { erro, dados } = validarConvidado(req.body);
   if (erro) return res.status(400).json({ erro });
+  if (!['sim', 'nao'].includes(req.body.tem_quadro)) return res.status(400).json({ erro: 'Indique se já tem o quadro do bordado.' });
 
   const { data: existentes, error: erroExiste } = await comEmail(supabase.from('utilizadores').select('id'), dados.email).limit(1);
   if (erroExiste) return erroBD(res, erroExiste, 'Erro ao consultar a base de dados.');
@@ -481,7 +483,7 @@ app.post('/portal/convidado', limiteConvidadoGlobal, limiteConvidado,(req, res, 
     if (erroConta) throw erroConta;
     conta = novaConta;
 
-    const id = await criarPedidoPortal(cliente.id, req.body, req.files?.ficheiro || [], { comData: false });
+    const id = await criarPedidoPortal(cliente.id, req.body, req.files?.ficheiro || [], { comData: false, temQuadro: req.body.tem_quadro === 'sim' });
     res.json({ token: criarToken(conta), nome: conta.nome, id });
   } catch (e) {
     console.error('Erro no pedido de convidado:', e);
@@ -553,8 +555,10 @@ app.get('/portal/pedidos', apenasCliente, async (req, res) => {
   // O convidado (conta provisória) vê o valor, o prazo e o PDF do seu orçamento; os outros clientes não veem valores
   const { provisoria } = await contaCliente(req.utilizador.id);
   const doOrcamento = provisoria ? ', valor, arquivo_pdf' : '';
-  let { data, error } = await consultar(`${campos}${doOrcamento}, em_producao${provisoria ? ', prazo_dias, data_aprovacao' : ''}`);
-  // Sem as migrações 04/06 as colunas novas ainda não existem: o portal continua a funcionar sem elas
+  let { data, error } = await consultar(`${campos}${doOrcamento}, em_producao${provisoria ? ', prazo_dias, data_aprovacao, condicao_pagamento, tem_quadro' : ''}`);
+  // Sem as migrações 04/06/07 as colunas novas ainda não existem: o portal continua a funcionar sem elas
+  if (error && error.code === '42703' && provisoria) ({ data, error } = await consultar(`${campos}${doOrcamento}, em_producao, prazo_dias, data_aprovacao`));
+  if (error && error.code === '42703') ({ data, error } = await consultar(`${campos}${doOrcamento}, em_producao`));
   if (error && error.code === '42703') ({ data, error } = await consultar(`${campos}${doOrcamento}`));
 
   if (error) {
@@ -580,8 +584,9 @@ function receberFicheirosPortal(req, res, next) {
   });
 }
 
-// Envia os ficheiros e cria o pedido do portal; devolve o id. Sem comData a data pretendida fica vazia
-async function criarPedidoPortal(clienteId, body, ficheiros, { comData }) {
+// Envia os ficheiros e cria o pedido do portal; devolve o id. Sem comData a data pretendida fica vazia.
+// temQuadro (só convidados): se o cliente já tem o quadro do bordado
+async function criarPedidoPortal(clienteId, body, ficheiros, { comData, temQuadro }) {
   const itens = itensDoCliente(body.itens);
   const urlImagem = guardarUrls(await enviarFicheiros(ficheiros.filter(ehImagem), 'imagens', 'img'));
   const urlOutros = guardarUrls(await enviarFicheiros(ficheiros.filter(f => !ehImagem(f)), 'matrizes', 'fich'));
@@ -600,7 +605,8 @@ async function criarPedidoPortal(clienteId, body, ficheiros, { comData }) {
       valor: 0,
       tipo_pagamento: 'Na Entrega',
       arquivo_imagem: urlImagem,
-      arquivo_dst: urlOutros
+      arquivo_dst: urlOutros,
+      ...(typeof temQuadro === 'boolean' && { tem_quadro: temQuadro })
     }])
     .select('id');
 
@@ -1013,13 +1019,19 @@ app.patch('/pedidos/:id/confirmar', async (req, res) => {
 // A Bordaveiro põe os preços e o prazo (Orçamento Enviado); o convidado aprova no portal, ou a equipa aprova
 // em nome dele. A data de entrega é o dia da aprovação (em Portugal) mais o prazo.
 // ==========================================
-const MSG_AGUARDA_APROVACAO = 'Este orçamento aguarda aprovação do cliente. Use "Enviar orçamento" para o alterar.';
+const MSG_AGUARDA_APROVACAO = 'Este pedido está à espera de aprovação ou pagamento.';
 
 // Pedido com o estado, os itens, o prazo e se é de um convidado (cliente com conta provisória)
 async function pedidoComConvidado(id) {
   const consultar = colunas => supabase.from('pedidos').select(colunas).eq('id', id).maybeSingle();
   let semMigracao06 = false;
-  let { data, error } = await consultar('id, status, itens, valor, prazo_dias, cliente_id, clientes(utilizadores(provisoria))');
+  let semMigracao07 = false;
+  let { data, error } = await consultar('id, status, itens, valor, prazo_dias, tem_quadro, condicao_pagamento, cliente_id, clientes(utilizadores(provisoria))');
+  // Sem a migração 07 não há quadro nem condição de pagamento
+  if (error && error.code === '42703') {
+    semMigracao07 = true;
+    ({ data, error } = await consultar('id, status, itens, valor, prazo_dias, cliente_id, clientes(utilizadores(provisoria))'));
+  }
   // Sem a migração 06 não há prazo, mas os pedidos de convidados continuam a ser reconhecidos (migração 05)
   if (error && error.code === '42703') {
     semMigracao06 = true;
@@ -1029,15 +1041,21 @@ async function pedidoComConvidado(id) {
   if (error && error.code === '42703') ({ data, error } = await consultar('id, status, itens, valor, cliente_id'));
   if (error || !data) return { error, pedido: null };
   const contas = [].concat(data.clientes?.utilizadores || []);
-  return { pedido: { ...data, convidado: contas.some(u => u.provisoria), semMigracao06 } };
+  return { pedido: { ...data, convidado: contas.some(u => u.provisoria), semMigracao06, semMigracao07: semMigracao06 || semMigracao07 } };
 }
 
 const FALTA_MIGRACAO_06 = { erro: 'Falta executar a migração 06_orcamento_convidado.sql no Supabase.' };
+const FALTA_MIGRACAO_07 = { erro: 'Falta executar a migração 07_pagamento_quadro.sql no Supabase.' };
+const faltaMigracao = pedido => (pedido.semMigracao06 ? FALTA_MIGRACAO_06 : pedido.semMigracao07 ? FALTA_MIGRACAO_07 : null);
 
+// Orçamento de convidado à espera de aprovação ou de pagamento: não se edita nem muda de estado à mão
 async function aguardaAprovacao(id) {
   const { data } = await supabase.from('pedidos').select('status').eq('id', id).maybeSingle();
-  return data?.status === ESTADO_ORCAMENTO_ENVIADO;
+  return [ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO].includes(data?.status);
 }
+
+// Filtro de igualdade que também serve para null (orçamentos enviados antes da migração 07 não têm condição)
+const igualA = (consulta, coluna, valor) => (valor === null || valor === undefined ? consulta.is(coluna, null) : consulta.eq(coluna, valor));
 
 // Aprova o orçamento: com clienteId só aceita um pedido desse cliente (portal); sem ele é a equipa a aprovar.
 // visto = { valor, prazo_dias } que a pessoa tinha no ecrã: se a equipa mudou o orçamento entretanto, não aprova
@@ -1050,24 +1068,26 @@ async function aprovarOrcamento(id, clienteId, visto = {}) {
   if (!pedido || (clienteId && String(pedido.cliente_id) !== String(clienteId))) {
     return { estado: 404, corpo: { erro: 'Pedido não encontrado.' } };
   }
-  if (pedido.semMigracao06) return { estado: 503, corpo: FALTA_MIGRACAO_06 };
+  if (faltaMigracao(pedido)) return { estado: 503, corpo: faltaMigracao(pedido) };
   const jaNaoEspera = { estado: 409, corpo: { erro: 'Este orçamento já não está à espera de aprovação. Recarregue a página.' } };
   if (pedido.status !== ESTADO_ORCAMENTO_ENVIADO || !pedido.prazo_dias) return jaNaoEspera;
   const alterado = { estado: 409, corpo: { erro: 'A Bordaveiro alterou este orçamento. Recarregue a página para ver o novo valor.' } };
-  if (Number(visto.valor) !== Number(pedido.valor) || Number(visto.prazo_dias) !== Number(pedido.prazo_dias)) return alterado;
+  if (Number(visto.valor) !== Number(pedido.valor) || Number(visto.prazo_dias) !== Number(pedido.prazo_dias) ||
+    (visto.condicao_pagamento || null) !== (pedido.condicao_pagamento || null)) return alterado;
 
+  // Aprovado: fica à espera do pagamento; a data de entrega só é marcada ao oficializar
   const hoje = hojeEmLisboa(new Date());
-  const data_entrega = dataEntregaAprovada(hoje, pedido.prazo_dias);
-  const { data, error: erroUpdate } = await supabase.from('pedidos')
-    .update({ status: 'Pendente', data_aprovacao: hoje, data_entrega })
+  const consulta = supabase.from('pedidos')
+    .update({ status: ESTADO_AGUARDA_PAGAMENTO, data_aprovacao: hoje })
     .eq('id', id).eq('status', ESTADO_ORCAMENTO_ENVIADO)
-    .eq('valor', pedido.valor).eq('prazo_dias', pedido.prazo_dias).select('id');
+    .eq('valor', pedido.valor).eq('prazo_dias', pedido.prazo_dias);
+  const { data, error: erroUpdate } = await igualA(consulta, 'condicao_pagamento', pedido.condicao_pagamento).select('id');
   if (erroUpdate) {
     console.error(erroUpdate);
     return { estado: 500, corpo: { erro: 'Erro ao aprovar o orçamento.' } };
   }
   if (!data.length) return alterado;
-  return { estado: 200, corpo: { sucesso: true, data_entrega } };
+  return { estado: 200, corpo: { sucesso: true } };
 }
 
 // A equipa envia (ou volta a enviar) o orçamento: um preço e um modo de IVA por produto, e o prazo em dias
@@ -1078,18 +1098,44 @@ app.patch('/pedidos/:id/orcamento', async (req, res) => {
   if (!pedido.convidado || ![ESTADO_PEDIDO_PORTAL, ESTADO_ORCAMENTO_ENVIADO].includes(pedido.status)) {
     return res.status(409).json({ erro: 'Só os pedidos de convidados levam orçamento.' });
   }
-  if (pedido.semMigracao06) return res.status(503).json(FALTA_MIGRACAO_06);
+  if (faltaMigracao(pedido)) return res.status(503).json(faltaMigracao(pedido));
   const prazo_dias = Number(req.body.prazo_dias);
   if (!PRAZOS_ORCAMENTO.includes(prazo_dias)) return res.status(400).json({ erro: 'Escolha o prazo de entrega.' });
-  const precos = aplicarPrecos(pedido.itens, req.body.precos);
+  const condicao_pagamento = req.body.condicao_pagamento;
+  if (!CONDICOES_PAGAMENTO.some(c => c[0] === condicao_pagamento)) return res.status(400).json({ erro: 'Escolha a condição de pagamento.' });
+  const precos = montarOrcamento(pedido.itens, req.body.precos, req.body.abertura || null, pedido.tem_quadro ?? null);
   if (precos.erro) return res.status(400).json({ erro: precos.erro });
 
   const { data, error: erroUpdate } = await supabase.from('pedidos')
-    .update({ itens: precos.itens, valor: precos.valor, prazo_dias, status: ESTADO_ORCAMENTO_ENVIADO })
+    .update({ itens: precos.itens, valor: precos.valor, prazo_dias, condicao_pagamento, status: ESTADO_ORCAMENTO_ENVIADO })
     .eq('id', pedido.id).eq('status', pedido.status).select('id');
   if (erroUpdate) return erroBD(res, erroUpdate, 'Erro ao enviar o orçamento.');
   if (!data.length) return res.status(409).json({ erro: 'O pedido foi atualizado entretanto. Recarregue a página.' });
   res.json({ sucesso: true, valor: precos.valor });
+});
+
+// A Bordaveiro recebeu o pagamento (total ou a parte do ato): o pedido passa a oficial e o prazo começa hoje
+const METODOS_PAGAMENTO = ['Numerário', 'MBWay', 'Multibanco', 'Transferência'];
+
+app.patch('/pedidos/:id/oficializar', async (req, res) => {
+  const { pedido, error } = await pedidoComConvidado(req.params.id);
+  if (error) return erroBD(res, error, 'Erro ao oficializar o pedido.');
+  if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+  if (faltaMigracao(pedido)) return res.status(503).json(faltaMigracao(pedido));
+  const jaNaoEspera = { erro: 'Este pedido já não está à espera de pagamento. Recarregue a página.' };
+  if (pedido.status !== ESTADO_AGUARDA_PAGAMENTO || !pedido.prazo_dias) return res.status(409).json(jaNaoEspera);
+  if (!METODOS_PAGAMENTO.includes(req.body.metodo_pagamento)) return res.status(400).json({ erro: 'Escolha o método de pagamento.' });
+  const pagamento = pagamentoOficializacao(pedido.valor, req.body.valor_pago);
+  if (pagamento.erro) return res.status(400).json({ erro: pagamento.erro });
+
+  const hoje = hojeEmLisboa(new Date());
+  const data_entrega = dataEntregaAprovada(hoje, pedido.prazo_dias);
+  const { data, error: erroUpdate } = await supabase.from('pedidos')
+    .update({ status: 'Pendente', ...pagamento, metodo_pagamento: req.body.metodo_pagamento, data_oficializacao: hoje, data_entrega })
+    .eq('id', pedido.id).eq('status', ESTADO_AGUARDA_PAGAMENTO).select('id');
+  if (erroUpdate) return erroBD(res, erroUpdate, 'Erro ao oficializar o pedido.');
+  if (!data.length) return res.status(409).json(jaNaoEspera);
+  res.json({ sucesso: true, data_entrega });
 });
 
 // A equipa aprova em nome do convidado (por exemplo, quando ele responde pelo WhatsApp)
