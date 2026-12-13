@@ -249,6 +249,18 @@ app.post('/auth/login', limiteLogin, async (req, res) => {
     return res.status(401).json({ erro: 'Email ou palavra-passe incorretos.' });
   }
 
+  // Conta provisória (pedido de orçamento sem conta): só entra enquanto o pedido não estiver faturado nem cancelado
+  if (data.provisoria) {
+    const { data: pedidos, error: erroPedidos } = await pedidosDoCliente(data.cliente_id);
+    if (erroPedidos) {
+      console.error('Erro Supabase no login:', erroPedidos.code, erroPedidos.message);
+      return res.status(500).json({ erro: 'Erro ao consultar a base de dados.' });
+    }
+    if (!contaProvisoriaAtiva(pedidos)) {
+      return res.status(403).json({ erro: 'Esta encomenda foi concluída. Para novos pedidos contacte a Bordaveiro.' });
+    }
+  }
+
   if (!ehHash(data.senha)) {
     const { error: erroHash } = await supabase
       .from('utilizadores')
@@ -388,11 +400,78 @@ const contasVerificadas = new Map(); // id -> momento da última verificação
 async function contaAtiva(req, res, next) {
   const id = String(req.utilizador.id);
   if (Date.now() - (contasVerificadas.get(id) || 0) < 60 * 1000) return next();
-  const { data, error } = await supabase.from('utilizadores').select('id').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('utilizadores').select('id, provisoria, cliente_id').eq('id', id).maybeSingle();
   if (!error && !data) return res.status(401).json({ erro: 'Sessão terminada. Inicie sessão novamente.' });
+  // Conta provisória: deixa de entrar quando o pedido é faturado ou cancelado, mesmo com a sessão aberta
+  if (!error && data.provisoria) {
+    const { data: pedidos, error: erroPedidos } = await pedidosDoCliente(data.cliente_id);
+    if (!erroPedidos && !contaProvisoriaAtiva(pedidos)) {
+      return res.status(401).json({ erro: 'Sessão terminada. Inicie sessão novamente.' });
+    }
+    if (erroPedidos) return next();
+  }
   if (!error) contasVerificadas.set(id, Date.now());
   next();
 }
+
+// Pedidos que contam para saber se uma conta provisória ainda está ativa
+function pedidosDoCliente(clienteId) {
+  return supabase.from('pedidos').select('status, faturado').eq('cliente_id', clienteId).neq('status', 'Orçamento');
+}
+
+// ==========================================
+// PEDIDO DE ORÇAMENTO SEM CONTA (CONVIDADO)
+// Cria a ficha de cliente, uma conta provisória e o pedido, e devolve uma sessão.
+// O convidado não indica data: é sempre a Bordaveiro que a põe ao confirmar.
+// ==========================================
+const limiteConvidado = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { erro: 'Demasiadas tentativas. Aguarde 15 minutos e tente novamente.' }
+});
+
+app.post('/portal/convidado', limiteConvidado, (req, res, next) => receberFicheirosPortal(req, res, next), async (req, res) => {
+  const itens = itensDoCliente(req.body.itens);
+  if (!itens.length) return res.status(400).json({ erro: 'Indique pelo menos um produto.' });
+  const { erro, dados } = validarConvidado(req.body);
+  if (erro) return res.status(400).json({ erro });
+
+  const { data: existentes, error: erroExiste } = await comEmail(supabase.from('utilizadores').select('id'), dados.email).limit(1);
+  if (erroExiste) return erroBD(res, erroExiste, 'Erro ao consultar a base de dados.');
+  if (existentes.length) return res.status(400).json({ erro: 'Já existe uma conta com este email. Inicie sessão.' });
+
+  // Se algum passo falhar, apaga o que já foi criado para não ficar uma conta sem pedido
+  let cliente = null;
+  let conta = null;
+  try {
+    const { data: novoCliente, error: erroCliente } = await supabase.from('clientes')
+      .insert([{ nome: dados.nome, email: dados.email, telefone: dados.telefone }]).select('id').single();
+    if (erroCliente) throw erroCliente;
+    cliente = novoCliente;
+
+    const { data: novaConta, error: erroConta } = await supabase.from('utilizadores').insert([{
+      nome: dados.nome,
+      email: dados.email,
+      senha: await bcrypt.hash(dados.senha, 10),
+      perfil: 'cliente',
+      cliente_id: cliente.id,
+      provisoria: true,
+      feedback_ativo: false
+    }]).select('*').single();
+    if (erroConta) throw erroConta;
+    conta = novaConta;
+
+    const id = await criarPedidoPortal(cliente.id, req.body, req.files?.ficheiro || [], { comData: false });
+    res.json({ token: criarToken(conta), nome: conta.nome, id });
+  } catch (e) {
+    console.error('Erro no pedido de convidado:', e);
+    if (conta) await supabase.from('utilizadores').delete().eq('id', conta.id);
+    if (cliente) await supabase.from('clientes').delete().eq('id', cliente.id);
+    res.status(500).json({ erro: 'Não foi possível enviar o pedido. Tente novamente.' });
+  }
+});
 
 // Daqui para baixo, todas as rotas exigem sessão iniciada
 app.use(autenticar, contaAtiva);
@@ -468,7 +547,8 @@ app.get('/portal/pedidos', apenasCliente, async (req, res) => {
   res.json(await assinarFicheiros(data || []));
 });
 
-app.post('/portal/pedidos', apenasCliente, (req, res, next) => {
+// Ficheiros enviados no portal (pedido normal e de convidado), com erros de upload claros
+function receberFicheirosPortal(req, res, next) {
   uploadPortal(req, res, erro => {
     if (!erro) return next();
     const mensagem = erro.code === 'LIMIT_FILE_SIZE'
@@ -476,35 +556,44 @@ app.post('/portal/pedidos', apenasCliente, (req, res, next) => {
       : `Só são aceites ficheiros PNG, JPEG, PDF, DST e EMB, até ${MAX_FICHEIROS} no total.`;
     res.status(400).json({ erro: mensagem });
   });
-}, async (req, res) => {
+}
+
+// Envia os ficheiros e cria o pedido do portal; devolve o id. Sem comData a data pretendida fica vazia
+async function criarPedidoPortal(clienteId, body, ficheiros, { comData }) {
+  const itens = itensDoCliente(body.itens);
+  const urlImagem = guardarUrls(await enviarFicheiros(ficheiros.filter(ehImagem), 'imagens', 'img'));
+  const urlOutros = guardarUrls(await enviarFicheiros(ficheiros.filter(f => !ehImagem(f)), 'matrizes', 'fich'));
+
+  const { data, error } = await supabase
+    .from('pedidos')
+    .insert([{
+      cliente_id: clienteId,
+      status: ESTADO_PEDIDO_PORTAL,
+      descricao: itens.map(i => i.nome).join(', ').slice(0, 300),
+      subtitulo: String(body.subtitulo || '').trim().slice(0, 120) || null,
+      itens,
+      codigos_linhas: [...new Set(itens.map(i => i.codigos).filter(Boolean))].join(', '),
+      data_pretendida: comData ? dataValida(body.data_pretendida) : null,
+      origem_artigo: 'Cliente',
+      valor: 0,
+      tipo_pagamento: 'Na Entrega',
+      arquivo_imagem: urlImagem,
+      arquivo_dst: urlOutros
+    }])
+    .select('id');
+
+  if (error) throw error;
+  return data[0].id;
+}
+
+app.post('/portal/pedidos', apenasCliente, receberFicheirosPortal, async (req, res) => {
   try {
-    const itens = itensDoCliente(req.body.itens);
-    if (!itens.length) return res.status(400).json({ erro: 'Indique pelo menos um produto.' });
-
-    const ficheiros = req.files?.ficheiro || [];
-    const urlImagem = guardarUrls(await enviarFicheiros(ficheiros.filter(ehImagem), 'imagens', 'img'));
-    const urlOutros = guardarUrls(await enviarFicheiros(ficheiros.filter(f => !ehImagem(f)), 'matrizes', 'fich'));
-
-    const { data, error } = await supabase
-      .from('pedidos')
-      .insert([{
-        cliente_id: req.utilizador.cliente_id,
-        status: ESTADO_PEDIDO_PORTAL,
-        descricao: itens.map(i => i.nome).join(', ').slice(0, 300),
-        subtitulo: String(req.body.subtitulo || '').trim().slice(0, 120) || null,
-        itens,
-        codigos_linhas: [...new Set(itens.map(i => i.codigos).filter(Boolean))].join(', '),
-        data_pretendida: dataValida(req.body.data_pretendida),
-        origem_artigo: 'Cliente',
-        valor: 0,
-        tipo_pagamento: 'Na Entrega',
-        arquivo_imagem: urlImagem,
-        arquivo_dst: urlOutros
-      }])
-      .select('id');
-
-    if (error) throw error;
-    res.json({ id: data[0].id });
+    if (!itensDoCliente(req.body.itens).length) return res.status(400).json({ erro: 'Indique pelo menos um produto.' });
+    if ((await contaCliente(req.utilizador.id)).provisoria) {
+      return res.status(403).json({ erro: 'A sua conta provisória serve só para acompanhar o pedido já feito.' });
+    }
+    const id = await criarPedidoPortal(req.utilizador.cliente_id, req.body, req.files?.ficheiro || [], { comData: true });
+    res.json({ id });
   } catch (e) {
     console.error(e);
     res.status(500).json({ erro: 'Erro ao enviar o pedido.' });
@@ -527,7 +616,8 @@ app.post('/portal/pedidos/:id/cancelar', apenasCliente, async (req, res) => {
     return res.status(500).json({ erro: 'Erro ao cancelar o pedido.' });
   }
   if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
-  if (!podeCancelar(pedido, false)) return res.status(409).json({ erro: 'Este pedido já não pode ser cancelado. Contacte a Bordaveiro.' });
+  const { provisoria } = await contaCliente(req.utilizador.id);
+  if (!podeCancelar(pedido, provisoria)) return res.status(409).json({ erro: 'Este pedido já não pode ser cancelado. Contacte a Bordaveiro.' });
 
   // Só altera se o pedido continuar no mesmo estado (evita cancelar algo que a equipa acabou de mudar)
   const { data, error: erroUpdate } = await supabase
@@ -548,8 +638,11 @@ app.post('/portal/pedidos/:id/cancelar', apenasCliente, async (req, res) => {
 // Opções da conta que o portal precisa de saber (lidas da base de dados, não do token,
 // para que uma alteração do admin tenha efeito logo)
 async function contaCliente(id) {
-  const { data } = await supabase.from('utilizadores').select('feedback_ativo').eq('id', id).maybeSingle();
-  return { feedback_ativo: data?.feedback_ativo !== false };
+  const consultar = colunas => supabase.from('utilizadores').select(colunas).eq('id', id).maybeSingle();
+  let { data, error } = await consultar('feedback_ativo, provisoria');
+  // Sem a migração 05 a coluna provisoria ainda não existe: nenhuma conta é provisória
+  if (error && error.code === '42703') ({ data } = await consultar('feedback_ativo'));
+  return { feedback_ativo: data?.feedback_ativo !== false, provisoria: data?.provisoria === true };
 }
 
 app.get('/portal/conta', apenasCliente, async (req, res) => {
@@ -631,7 +724,10 @@ function erroBD(res, error, mensagem) {
 // 2. GESTÃO DE UTILIZADORES (ADMIN)
 // ==========================================
 app.get('/utilizadores', apenasAdmin, async (req, res) => {
-  const { data, error } = await supabase.from('utilizadores').select('id, nome, email, perfil, cliente_id, feedback_ativo, clientes(nome)');
+  const campos = 'id, nome, email, perfil, cliente_id, feedback_ativo, clientes(nome)';
+  let { data, error } = await supabase.from('utilizadores').select(`${campos}, provisoria`);
+  // Sem a migração 05 a coluna provisoria ainda não existe
+  if (error && error.code === '42703') ({ data, error } = await supabase.from('utilizadores').select(campos));
   if (error) return erroBD(res, error, 'Erro ao carregar os utilizadores.');
   res.json(data || []);
 });
@@ -754,10 +850,11 @@ app.post('/clientes', async (req, res) => {
 // 4. PEDIDOS (COM FICHEIROS .DST E IMAGENS PNG)
 // ==========================================
 app.get('/pedidos', async (req, res) => {
-  const { data, error } = await supabase
-    .from('pedidos')
-    .select('*, clientes(nome, telefone, nif)')
-    .order('id', { ascending: false });
+  // utilizadores(provisoria) marca os pedidos de convidados no painel
+  const consultar = clientes => supabase.from('pedidos').select(`*, ${clientes}`).order('id', { ascending: false });
+  let { data, error } = await consultar('clientes(nome, telefone, nif, utilizadores(provisoria))');
+  // Sem a migração 05 a coluna provisoria ainda não existe: o painel continua a funcionar sem ela
+  if (error && error.code === '42703') ({ data, error } = await consultar('clientes(nome, telefone, nif)'));
   if (error) return erroBD(res, error, 'Erro ao carregar os pedidos.');
   res.json(await assinarFicheiros(data || []));
 });
