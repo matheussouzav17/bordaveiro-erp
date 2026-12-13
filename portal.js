@@ -549,18 +549,25 @@ const euro = n => `€ ${(parseFloat(n) || 0).toFixed(2).replace('.', ',')}`;
 
 // Orçamento enviado ao convidado: valor, prazo, PDF e os botões para aprovar ou recusar
 function caixaOrcamento(p) {
-    const [pdf] = lerUrls(p.arquivo_pdf);
     return `
       <div class="portal-aviso" style="display: block;">
         <div><strong>Total: ${euro(p.valor)}</strong> (IVA incluído)</div>
         ${linhaPagamento(p)}
         ${p.prazo_dias ? `<div>Entrega em ${p.prazo_dias} dias após a Bordaveiro receber o pagamento.</div>` : ''}
         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;">
-          ${pdf ? `<a class="btn-small" style="background: #A67B5B; text-decoration: none;" href="${escapar(pdf)}" target="_blank" onclick="event.stopPropagation()">Descarregar PDF</a>` : ''}
+          ${botaoOrcamento(p)}
           <button class="btn-small" style="background: #27ae60;" onclick="aprovarOrcamento(${p.id})">Aprovar orçamento</button>
           <button class="btn-small" style="background: #c0392b;" onclick="cancelarPedido(${p.id})">Recusar</button>
         </div>
       </div>`;
+}
+
+// Abre o PDF do orçamento (via cliente) que a Bordaveiro gerou ao enviar o orçamento
+function botaoOrcamento(p) {
+    const [pdf] = lerUrls(p.arquivo_pdf);
+    return pdf
+        ? `<a class="btn-small" style="background: #A67B5B; text-decoration: none;" href="${escapar(pdf)}" target="_blank" onclick="event.stopPropagation()">Orçamento</a>`
+        : '';
 }
 
 // Condição de pagamento e, se não for tudo no ato, o valor a pagar no ato
@@ -577,6 +584,7 @@ function caixaAguardaPagamento(p) {
         <div><strong>Total: ${euro(p.valor)}</strong> (IVA incluído)</div>
         ${linhaPagamento(p)}
         <div style="margin-top: 6px;"><strong>O pedido é oficializado quando a Bordaveiro receber o pagamento</strong></div>
+        ${botaoOrcamento(p) ? `<div style="margin-top: 8px;">${botaoOrcamento(p)}</div>` : ''}
       </div>`;
 }
 
