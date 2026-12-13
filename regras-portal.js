@@ -86,17 +86,29 @@ function dataEntregaAprovada(hoje, prazoDias) {
 // Preços do orçamento de um convidado: um preço e um modo de IVA por produto, pela mesma ordem dos itens
 const REGRA_MODOS_IVA = ['acrescentar', 'incluido', 'sem'];
 
+// Um preço pode vir em valores separados (ex.: bordado no peito + bordado nas costas, ou vários quadros):
+// o preço unitário é a soma e cada valor fica guardado em parcelas, para o PDF os mostrar.
+// Devolve { preco, parcelas } ou null se algum valor faltar
+function regraPrecoDe(p) {
+  if (!Array.isArray(p?.parcelas)) return Number(p?.preco) > 0 ? { preco: Number(p.preco), parcelas: null } : null;
+  const parcelas = p.parcelas.slice(0, 20).map(pc => ({ nome: String(pc?.nome ?? '').trim().slice(0, 40), preco: Number(pc?.preco) }));
+  if (!parcelas.length || parcelas.some(pc => !(pc.preco > 0))) return null;
+  return { preco: Math.round(parcelas.reduce((s, pc) => s + pc.preco, 0) * 100) / 100, parcelas };
+}
+
 function aplicarPrecos(itens, precos) {
   const calculos = typeof require === 'function' ? require('./calculos') : globalThis;
   const lista = Array.isArray(itens) ? itens : [];
-  const validos = Array.isArray(precos) && precos.length === lista.length && lista.length > 0 &&
-    precos.every(p => Number(p?.preco) > 0 && REGRA_MODOS_IVA.includes(p?.modo_iva));
+  const lidos = Array.isArray(precos) ? precos.map(regraPrecoDe) : [];
+  const validos = lidos.length === lista.length && lista.length > 0 &&
+    lidos.every(Boolean) && precos.every(p => REGRA_MODOS_IVA.includes(p?.modo_iva));
   if (!validos) return { erro: 'Indique o preço de todos os produtos.' };
 
-  // Sem preco_com_iva antigo: só o modo 'incluido' o volta a pôr, senão um reenvio noutro modo mostrava o preço errado
-  const comPrecos = lista.map(({ preco_com_iva, ...item }, n) => ({
+  // Sem preco_com_iva nem parcelas antigos: um reenvio noutro modo ou com um só preço mostrava valores errados
+  const comPrecos = lista.map(({ preco_com_iva, parcelas, ...item }, n) => ({
     ...item,
-    ...calculos.calcularItemIva(parseInt(item.quantidade) || 1, Number(precos[n].preco), precos[n].modo_iva)
+    ...(lidos[n].parcelas && { parcelas: lidos[n].parcelas }),
+    ...calculos.calcularItemIva(parseInt(item.quantidade) || 1, lidos[n].preco, precos[n].modo_iva)
   }));
   return { itens: comPrecos, valor: calculos.totaisItens(comPrecos).comIva };
 }
@@ -119,7 +131,7 @@ const REGRA_ABERTURA = 'abertura_quadro';
 
 function montarOrcamento(itens, precos, abertura, temQuadro) {
   const produtos = (Array.isArray(itens) ? itens : []).filter(i => i?.tipo !== REGRA_ABERTURA);
-  const comAbertura = temQuadro !== true && abertura && Number(abertura.preco) > 0;
+  const comAbertura = temQuadro !== true && !!abertura && !!regraPrecoDe(abertura);
   if (temQuadro === false && !comAbertura) return { erro: 'Indique o valor da abertura do quadro.' };
 
   return aplicarPrecos(

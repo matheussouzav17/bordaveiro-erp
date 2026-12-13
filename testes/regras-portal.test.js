@@ -138,3 +138,26 @@ test('convidado não cancela depois de aprovar (a aguardar pagamento)', () => {
     assert.equal(ESTADO_AGUARDA_PAGAMENTO, 'A aguardar pagamento');
     assert.equal(podeCancelar({ status: ESTADO_AGUARDA_PAGAMENTO }, true), false);
 });
+
+test('valores separados num produto (ex.: peito + costas): o preço é a soma e cada valor fica guardado', () => {
+    const itens = [{ nome: 'Polo', quantidade: 2 }];
+    const r = aplicarPrecos(itens, [{ modo_iva: 'acrescentar', parcelas: [{ nome: ' Bordado peito ', preco: 5 }, { nome: '', preco: 8 }] }]);
+    assert.equal(r.itens[0].preco, 13);
+    assert.equal(r.itens[0].sem_iva, 26);
+    assert.equal(r.valor, 31.98);
+    assert.deepEqual(r.itens[0].parcelas, [{ nome: 'Bordado peito', preco: 5 }, { nome: '', preco: 8 }]);
+    // reenviar com um só preço tira os valores separados antigos
+    assert.equal('parcelas' in aplicarPrecos(r.itens, [{ preco: 10, modo_iva: 'acrescentar' }]).itens[0], false);
+    const erro = { erro: 'Indique o preço de todos os produtos.' };
+    assert.deepEqual(aplicarPrecos(itens, [{ modo_iva: 'acrescentar', parcelas: [{ nome: 'Peito', preco: 5 }, { nome: 'Costas', preco: 0 }] }]), erro);
+    assert.deepEqual(aplicarPrecos(itens, [{ modo_iva: 'acrescentar', parcelas: [] }]), erro);
+});
+
+test('mais de um quadro: a abertura do quadro soma os quadros', () => {
+    const r = montarOrcamento([{ nome: 'Polo', quantidade: 1 }], [{ preco: 10, modo_iva: 'sem' }],
+        { modo_iva: 'sem', parcelas: [{ nome: 'Quadro peito', preco: 20 }, { nome: 'Quadro costas', preco: 25 }] }, false);
+    assert.equal(r.itens[1].tipo, 'abertura_quadro');
+    assert.equal(r.itens[1].preco, 45);
+    assert.equal(r.itens[1].parcelas.length, 2);
+    assert.equal(r.valor, 55);
+});

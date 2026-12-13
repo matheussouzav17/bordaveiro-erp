@@ -1525,22 +1525,14 @@ function abrirEnviarOrcamento(id) {
               <strong>${escapar(i.quantidade)} × ${escapar(i.nome)}</strong>
               ${corTamanhos(i) ? `<br><small>${escapar(corTamanhos(i))}</small>` : ''}
               ${letraLocal(i) ? `<br><small>${escapar(letraLocal(i))}</small>` : ''}
-              <div class="item-linha" style="margin-top: 6px;">
-                <div><small>Preço unitário (€)</small><input type="number" class="orc-preco" min="0" step="0.01" placeholder="0.00" value="${(i.modo_iva === 'incluido' ? i.preco_com_iva : i.preco) || ''}" oninput="atualizarTotalOrcamento()"></div>
-                <div><small>IVA</small><select class="orc-modo" onchange="atualizarTotalOrcamento()">${MODOS_IVA_ORCAMENTO.map(([valor, texto]) =>
-                    `<option value="${valor}"${(i.modo_iva || 'acrescentar') === valor ? ' selected' : ''}>${texto}</option>`).join('')}</select></div>
-              </div>
+              ${camposValoresOrcamento(i, false)}
               <small>Total do produto: <strong class="orc-subtotal">€ 0.00</strong></small>
             </div>`).join('')}
           ${pedeAbertura ? [abertura || {}].map(i => `
             <div class="item-pedido orc-abertura" data-qtd="1">
               <strong>Abertura do quadro${p.tem_quadro === false ? ' *' : ''}</strong>
               <br><small>O cliente ${p.tem_quadro === false ? 'ainda não tem' : 'indicou'} o quadro deste bordado.</small>
-              <div class="item-linha" style="margin-top: 6px;">
-                <div><small>Preço unitário (€)</small><input type="number" class="orc-preco" min="0" step="0.01" placeholder="0.00" value="${(i.modo_iva === 'incluido' ? i.preco_com_iva : i.preco) || ''}" oninput="atualizarTotalOrcamento()"></div>
-                <div><small>IVA</small><select class="orc-modo" onchange="atualizarTotalOrcamento()">${MODOS_IVA_ORCAMENTO.map(([valor, texto]) =>
-                    `<option value="${valor}"${(i.modo_iva || 'acrescentar') === valor ? ' selected' : ''}>${texto}</option>`).join('')}</select></div>
-              </div>
+              ${camposValoresOrcamento(i, true)}
               <small>Total: <strong class="orc-subtotal">€ 0.00</strong></small>
             </div>`).join('') : ''}
           <div class="totais-iva">
@@ -1570,15 +1562,61 @@ function abrirEnviarOrcamento(id) {
     atualizarTotalOrcamento();
 }
 
+// Valores de um produto (ou da abertura do quadro): um ou mais, cada um com nome opcional (ex.: "Peito" + "Costas",
+// ou um quadro por bordado). O preço unitário é a soma; o PDF mostra cada valor
+function linhaValorOrcamento(valor, ehQuadro, primeira) {
+    return `
+      <div class="item-linha orc-valor" style="margin-top: 6px; align-items: flex-end;">
+        <div><small>${ehQuadro ? 'Quadro' : 'Bordado'} (opcional)</small><input type="text" class="orc-valor-nome" maxlength="40" placeholder="${ehQuadro ? 'Ex: Quadro costas' : 'Ex: Bordado peito'}" value="${escapar(valor.nome || '')}"></div>
+        <div><small>Preço unitário (€)</small><input type="number" class="orc-valor-preco" min="0" step="0.01" placeholder="0.00" value="${valor.preco || ''}" oninput="atualizarTotalOrcamento()"></div>
+        ${primeira ? '' : `<button type="button" class="btn-small item-remover" title="Remover este valor" onclick="removerValorOrcamento(this)">✕</button>`}
+      </div>`;
+}
+
+function camposValoresOrcamento(i, ehQuadro) {
+    const valores = Array.isArray(i.parcelas) && i.parcelas.length
+        ? i.parcelas
+        : [{ nome: '', preco: (i.modo_iva === 'incluido' ? i.preco_com_iva : i.preco) || '' }];
+    return `
+      <div class="orc-valores">${valores.map((v, n) => linhaValorOrcamento(v, ehQuadro, n === 0)).join('')}</div>
+      <div class="item-linha" style="margin-top: 6px; align-items: flex-end;">
+        <div><button type="button" class="btn-small" style="background: #A67B5B;" onclick="juntarValorOrcamento(this, ${ehQuadro})">+ ${ehQuadro ? 'Juntar quadro' : 'Juntar valor'}</button></div>
+        <div><small>IVA</small><select class="orc-modo" onchange="atualizarTotalOrcamento()">${MODOS_IVA_ORCAMENTO.map(([valor, texto]) =>
+            `<option value="${valor}"${(i.modo_iva || 'acrescentar') === valor ? ' selected' : ''}>${texto}</option>`).join('')}</select></div>
+      </div>`;
+}
+
+function juntarValorOrcamento(botao, ehQuadro) {
+    botao.closest('.item-pedido').querySelector('.orc-valores').insertAdjacentHTML('beforeend', linhaValorOrcamento({}, ehQuadro, false));
+}
+
+function removerValorOrcamento(botao) {
+    botao.closest('.orc-valor').remove();
+    atualizarTotalOrcamento();
+}
+
 // Todas as linhas com preço (produtos e, se houver, a abertura do quadro no fim)
 function lerPrecosOrcamento() {
-    return [...document.querySelectorAll('#orcamento-itens .item-pedido')].map(div => ({
-        div,
-        quantidade: parseInt(div.dataset.qtd) || 1,
-        preco: parseFloat(div.querySelector('.orc-preco').value) || 0,
-        modo_iva: div.querySelector('.orc-modo').value
-    }));
+    return [...document.querySelectorAll('#orcamento-itens .item-pedido')].map(div => {
+        const valores = [...div.querySelectorAll('.orc-valor')].map(linha => ({
+            nome: linha.querySelector('.orc-valor-nome').value.trim(),
+            preco: parseFloat(linha.querySelector('.orc-valor-preco').value) || 0
+        }));
+        // Um só valor sem nome é um preço simples; com mais valores (ou com nome) ficam guardados em separado
+        const separados = valores.length > 1 || valores.some(v => v.nome);
+        return {
+            div,
+            quantidade: parseInt(div.dataset.qtd) || 1,
+            preco: arred(valores.reduce((s, v) => s + v.preco, 0)),
+            parcelas: separados ? valores : null,
+            completo: valores.every(v => v.preco > 0),
+            modo_iva: div.querySelector('.orc-modo').value
+        };
+    });
 }
+
+// Corpo enviado ao servidor para uma linha: os valores separados ou o preço simples
+const precoParaEnviar = l => (l.parcelas ? { parcelas: l.parcelas, modo_iva: l.modo_iva } : { preco: l.preco, modo_iva: l.modo_iva });
 
 function atualizarTotalOrcamento() {
     const linhas = lerPrecosOrcamento().map(l => ({ ...l, ...calcularItemIva(l.quantidade, l.preco, l.modo_iva) }));
@@ -1593,11 +1631,13 @@ async function gravarOrcamento(id) {
     const msg = document.getElementById('msg-enviar-orcamento');
     const botao = document.getElementById('btn-gravar-orcamento');
     const linhas = lerPrecosOrcamento();
-    const precos = linhas.filter(l => !l.div.classList.contains('orc-abertura')).map(({ preco, modo_iva }) => ({ preco, modo_iva }));
+    const produtos = linhas.filter(l => !l.div.classList.contains('orc-abertura'));
+    const precos = produtos.map(precoParaEnviar);
     const linhaAbertura = linhas.find(l => l.div.classList.contains('orc-abertura'));
-    const abertura = linhaAbertura && linhaAbertura.preco > 0 ? { preco: linhaAbertura.preco, modo_iva: linhaAbertura.modo_iva } : null;
+    const abertura = linhaAbertura && linhaAbertura.preco > 0 ? precoParaEnviar(linhaAbertura) : null;
     const p = pedidosGlobais.find(item => item.id === id) || {};
-    if (precos.some(l => !(l.preco > 0))) { msg.style.color = 'red'; msg.innerText = 'Indique o preço de todos os produtos.'; return; }
+    if (produtos.some(l => !l.completo)) { msg.style.color = 'red'; msg.innerText = 'Indique o preço de todos os produtos (e de cada valor juntado).'; return; }
+    if (linhaAbertura && linhaAbertura.preco > 0 && !linhaAbertura.completo) { msg.style.color = 'red'; msg.innerText = 'Indique o valor de cada quadro.'; return; }
     if (p.tem_quadro === false && !abertura) { msg.style.color = 'red'; msg.innerText = 'Indique o valor da abertura do quadro.'; return; }
 
     try {
@@ -1615,10 +1655,14 @@ async function gravarOrcamento(id) {
         const dados = await res.json();
         if (!res.ok) throw new Error(dados.erro);
 
-        // O PDF já não é gerado aqui: a equipa gera-o à mão, se quiser, com o botão do pedido
+        // Gera e guarda o PDF (via cliente) para o convidado o abrir no portal, sem o descarregar aqui
+        msg.innerText = 'A preparar o PDF do orçamento...';
         await carregarPedidos();
-        msg.style.color = 'green';
-        msg.innerText = 'Orçamento gravado. Avise o cliente:';
+        const pdfGuardado = await gerarPDF(id, 'cliente', false, false).catch(() => false);
+        msg.style.color = pdfGuardado ? 'green' : '#c0392b';
+        msg.innerText = pdfGuardado
+            ? 'Orçamento gravado. Avise o cliente:'
+            : 'Orçamento gravado, mas o PDF não foi guardado: use "Imprimir via cliente" no pedido para o voltar a gerar. Avise o cliente:';
         document.getElementById('orc-whatsapp').innerHTML =
             `<button class="btn-small" style="background:#25D366;" onclick="avisarOrcamentoWhatsApp(${id})">Avisar por WhatsApp</button>`;
     } catch (e) {
@@ -2311,7 +2355,17 @@ async function carregarImagemPDF(url) {
 // Pensado para impressora laser a preto e branco: sem fundos cheios, só o logo e linhas finas
 // via: 'cliente' (completa, com termos no verso, guardada na nuvem) ou 'loja' (simplificada, 1 página, só para imprimir)
 // imprimir: abre o PDF numa nova janela já com o diálogo de impressão
-async function gerarPDF(id, via = 'cliente', imprimir = false) {
+// descarregar = false: só gera e guarda a via do cliente (orçamento de convidado), sem a descarregar.
+// Devolve true quando o PDF ficou guardado
+// Valores separados de um produto ou dos quadros (ex.: "Bordado peito: € 5.00"), um por linha no PDF
+function linhasParcelasPDF(i) {
+    if (!Array.isArray(i.parcelas) || !i.parcelas.length) return [];
+    const unid = (parseInt(i.quantidade) || 1) > 1 ? ' / unid.' : '';
+    const comIva = i.modo_iva === 'incluido' ? ' (c/ IVA)' : '';
+    return i.parcelas.map((pc, n) => `${pc.nome || (ehAbertura(i) ? `Quadro ${n + 1}` : `Valor ${n + 1}`)}: € ${(parseFloat(pc.preco) || 0).toFixed(2)}${unid}${comIva}`);
+}
+
+async function gerarPDF(id, via = 'cliente', imprimir = false, descarregar = true) {
     const { jsPDF } = window.jspdf;
     const p = pedidosGlobais.find(item => item.id === id);
     if (!p) return;
@@ -2428,7 +2482,7 @@ async function gerarPDF(id, via = 'cliente', imprimir = false) {
             ...estiloTabela,
             head: [['PRODUTO / DESCRIÇÃO', 'QTD.', 'PREÇO S/ IVA', 'IVA 23%', 'TOTAL']],
             body: itens.map(i => [
-                [i.nome, i.descricao, corTamanhos(i), letraLocal(i), i.observacao && `Obs.: ${i.observacao}`, i.desconto > 0 && `Desconto: ${i.desconto}%`].filter(Boolean).join('\n'),
+                [i.nome, i.descricao, corTamanhos(i), letraLocal(i), i.observacao && `Obs.: ${i.observacao}`, ...linhasParcelasPDF(i), i.desconto > 0 && `Desconto: ${i.desconto}%`].filter(Boolean).join('\n'),
                 String(i.quantidade),
                 euro(i.preco),
                 euro(i.iva),
@@ -2611,7 +2665,7 @@ async function gerarPDF(id, via = 'cliente', imprimir = false) {
         return;
     }
     desenharVia(false);
-    doc.save(`Bordaveiro_Pedido_${p.id}.pdf`);
+    if (descarregar) doc.save(`Bordaveiro_Pedido_${p.id}.pdf`);
     // o PDF descarregado e o guardado na nuvem ficam só com a via do cliente
     const pdfCliente = doc.output('blob');
     if (janela) {
@@ -2623,7 +2677,7 @@ async function gerarPDF(id, via = 'cliente', imprimir = false) {
         doc.autoPrint();
         janela.location = doc.output('bloburl');
     }
-    await guardarPDFNaNuvem(p.id, pdfCliente);
+    return guardarPDFNaNuvem(p.id, pdfCliente, descarregar);
 }
 
 // Etiqueta de produção: o desenho está em etiqueta.js (partilhado com o portal)
@@ -2633,14 +2687,16 @@ function gerarEtiqueta(id) {
 }
 
 // Substitui o PDF guardado do pedido; o ficheiro descarregado não depende disto
-async function guardarPDFNaNuvem(id, pdf) {
+async function guardarPDFNaNuvem(id, pdf, avisar = true) {
     const formData = new FormData();
     formData.append('pdf', pdf, `Bordaveiro_Pedido_${id}.pdf`);
     try {
         const res = await api(`${URL_API}/pedidos/${id}/pdf`, { method: 'POST', body: formData });
         if (!res.ok) throw new Error('Falha ao guardar.');
         await carregarPedidos();
+        return true;
     } catch (e) {
-        alert('O PDF foi descarregado, mas não foi possível guardá-lo na nuvem.');
+        if (avisar) alert('O PDF foi descarregado, mas não foi possível guardá-lo na nuvem.');
+        return false;
     }
 }
