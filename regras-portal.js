@@ -9,7 +9,15 @@ const REGRA_PEDIDO_PORTAL = 'Pedido Cliente';
 const REGRA_CANCELADO = 'Cancelado';
 // Orçamento de convidado com preços e prazo, à espera de aprovação
 const ESTADO_ORCAMENTO_ENVIADO = 'Orçamento Enviado';
-// Prazos de entrega (dias) que a Bordaveiro pode dar; contam a partir da aprovação do orçamento
+// Orçamento aprovado pelo convidado: só passa a pedido quando a Bordaveiro receber o pagamento
+const ESTADO_AGUARDA_PAGAMENTO = 'A aguardar pagamento';
+// Condições de pagamento do orçamento: [chave guardada, texto, percentagem paga no ato]
+const CONDICOES_PAGAMENTO = [
+  ['total', 'Pagamento total no ato', 100],
+  ['50-50', '50% no ato e 50% na entrega', 50],
+  ['70-30', '70% no ato e 30% na entrega', 70]
+];
+// Prazos de entrega (dias) que a Bordaveiro pode dar; contam a partir da oficialização (pagamento recebido)
 const PRAZOS_ORCAMENTO = [7, 10, 15, 20, 30];
 const REGRA_MIN_SENHA = 8;
 
@@ -93,10 +101,45 @@ function aplicarPrecos(itens, precos) {
   return { itens: comPrecos, valor: calculos.totaisItens(comPrecos).comIva };
 }
 
+const regraCondicao = chave => CONDICOES_PAGAMENTO.find(c => c[0] === chave);
+
+function textoCondicao(chave) {
+  return regraCondicao(chave)?.[1] || '';
+}
+
+function valorNoAto(valor, chave) {
+  const percentagem = regraCondicao(chave)?.[2] ?? 100;
+  return Math.round((Number(valor) || 0) * percentagem) / 100;
+}
+
+// Orçamento do convidado: preços dos produtos e, se ele não tem o quadro, a abertura do quadro como último item.
+// temQuadro null (pedidos anteriores à pergunta) torna a abertura opcional. A abertura antiga é sempre
+// substituída, para não ficar duplicada quando o orçamento é reenviado
+const REGRA_ABERTURA = 'abertura_quadro';
+
+function montarOrcamento(itens, precos, abertura, temQuadro) {
+  const produtos = (Array.isArray(itens) ? itens : []).filter(i => i?.tipo !== REGRA_ABERTURA);
+  const comAbertura = temQuadro !== true && abertura && Number(abertura.preco) > 0;
+  if (temQuadro === false && !comAbertura) return { erro: 'Indique o valor da abertura do quadro.' };
+
+  return aplicarPrecos(
+    comAbertura ? [...produtos, { tipo: REGRA_ABERTURA, nome: 'Abertura do quadro', quantidade: 1 }] : produtos,
+    comAbertura ? [...(precos || []), abertura] : precos
+  );
+}
+
+// Pagamento registado ao oficializar o pedido: o valor recebido não pode passar do total
+function pagamentoOficializacao(valor, valorPago) {
+  const pago = Number(valorPago);
+  if (!(pago > 0) || pago > Number(valor)) return { erro: 'Indique o valor recebido (até ao total do orçamento).' };
+  return { tipo_pagamento: pago >= Number(valor) ? 'Completo' : 'Parcial', valor_pago: pago };
+}
+
 // No browser as funções ficam globais; no Node (servidor e testes) são exportadas
 if (typeof module !== 'undefined') {
   module.exports = {
-    ESTADO_ORCAMENTO_ENVIADO, PRAZOS_ORCAMENTO, validarConvidado, validarPedidoPortal, contaProvisoriaAtiva,
+    ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, CONDICOES_PAGAMENTO, PRAZOS_ORCAMENTO, textoCondicao,
+    valorNoAto, montarOrcamento, pagamentoOficializacao, validarConvidado, validarPedidoPortal, contaProvisoriaAtiva,
     podeCancelar, hojeEmLisboa, dataEntregaAprovada, aplicarPrecos
   };
 }

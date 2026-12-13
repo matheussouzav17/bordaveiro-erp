@@ -3,7 +3,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
     validarConvidado, contaProvisoriaAtiva, podeCancelar, validarPedidoPortal, hojeEmLisboa,
-    dataEntregaAprovada, aplicarPrecos, PRAZOS_ORCAMENTO, ESTADO_ORCAMENTO_ENVIADO
+    dataEntregaAprovada, aplicarPrecos, PRAZOS_ORCAMENTO, ESTADO_ORCAMENTO_ENVIADO,
+    ESTADO_AGUARDA_PAGAMENTO, CONDICOES_PAGAMENTO, textoCondicao, valorNoAto, montarOrcamento, pagamentoOficializacao
 } = require('../regras-portal');
 
 const base = { nome: ' Ana Silva ', email: ' ana@exemplo.pt ', telefone: ' 912345678 ', senha: '12345678', nif: '123456789' };
@@ -99,4 +100,41 @@ test('reenviar orçamento: o preço com IVA antigo não fica no produto quando o
     assert.equal('preco_com_iva' in reenviado, false);
     assert.equal(reenviado.preco, 10);
     assert.equal(reenviado.com_iva, 12.3);
+});
+
+test('condição de pagamento: texto e valor no ato', () => {
+    assert.deepEqual(CONDICOES_PAGAMENTO.map(c => c[0]), ['total', '50-50', '70-30']);
+    assert.equal(valorNoAto(149, '50-50'), 74.5);
+    assert.equal(valorNoAto(100, '70-30'), 70);
+    assert.equal(valorNoAto(99.99, 'total'), 99.99);
+    assert.equal(textoCondicao('70-30'), '70% no ato e 30% na entrega');
+    assert.equal(textoCondicao('x'), '');
+});
+
+test('orçamento com abertura do quadro: obrigatória sem quadro, sem duplicar ao reenviar', () => {
+    const itens = [{ nome: 'Polo', quantidade: 2 }];
+    const precos = [{ preco: 10, modo_iva: 'acrescentar' }];
+    const abertura = { preco: 50, modo_iva: 'acrescentar' };
+    const r = montarOrcamento(itens, precos, abertura, false);
+    assert.equal(r.itens.length, 2);
+    assert.equal(r.itens[1].tipo, 'abertura_quadro');
+    assert.equal(r.itens[1].nome, 'Abertura do quadro');
+    assert.equal(r.valor, 86.1);
+    assert.equal(montarOrcamento(r.itens, precos, abertura, false).itens.length, 2);
+    assert.deepEqual(montarOrcamento(itens, precos, null, false), { erro: 'Indique o valor da abertura do quadro.' });
+    assert.equal(montarOrcamento(itens, precos, abertura, true).itens.length, 1);
+    assert.equal(montarOrcamento(itens, precos, null, null).itens.length, 1);
+});
+
+test('oficializar: pagamento completo ou parcial, nunca acima do total', () => {
+    assert.deepEqual(pagamentoOficializacao(100, 100), { tipo_pagamento: 'Completo', valor_pago: 100 });
+    assert.deepEqual(pagamentoOficializacao(100, 50), { tipo_pagamento: 'Parcial', valor_pago: 50 });
+    const erro = { erro: 'Indique o valor recebido (até ao total do orçamento).' };
+    assert.deepEqual(pagamentoOficializacao(100, 0), erro);
+    assert.deepEqual(pagamentoOficializacao(100, 120), erro);
+});
+
+test('convidado não cancela depois de aprovar (a aguardar pagamento)', () => {
+    assert.equal(ESTADO_AGUARDA_PAGAMENTO, 'A aguardar pagamento');
+    assert.equal(podeCancelar({ status: ESTADO_AGUARDA_PAGAMENTO }, true), false);
 });
