@@ -570,6 +570,13 @@ function botaoOrcamento(p) {
         : '';
 }
 
+// Depois de aprovado e oficializado, o convidado continua a poder abrir o orçamento
+function orcamentoDepoisDeAprovado(p) {
+    if (!contaProvisoria || [ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO].includes(p.status)) return '';
+    const botao = botaoOrcamento(p);
+    return botao ? botao.replace('class="btn-small" style="', 'class="btn-small" style="margin-top: 6px; ') : '';
+}
+
 // Condição de pagamento e, se não for tudo no ato, o valor a pagar no ato
 function linhaPagamento(p) {
     if (!p.condicao_pagamento) return '';
@@ -843,6 +850,7 @@ function renderizarPedidos() {
             ${itens}
             <div style="margin-top: 4px;">${linhaEntrega(p)}</div>
             ${avisoCancelar(p)}
+            ${orcamentoDepoisDeAprovado(p)}
             ${p.status !== 'Cancelado' ? `<button class="btn-small" style="background: #4A2511; margin-top: 6px;" onclick="imprimirEtiquetaPortal(${p.id})" title="Papel com local, letra e cor da linha, um por produto">Etiqueta</button>` : ''}
             <div class="pedido-ver-detalhes"></div>
             ${detalhesPedido(p)}
