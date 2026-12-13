@@ -556,7 +556,13 @@ function caixaOrcamento(p) {
 async function aprovarOrcamento(id) {
     if (!confirm(`Aprovar o orçamento nº ${id}? O prazo de entrega começa a contar hoje.`)) return;
     try {
-        const res = await api(`${URL_API}/portal/pedidos/${id}/aprovar`, { method: 'POST' });
+        // Envia o valor e o prazo que estão no ecrã: se a Bordaveiro os mudou entretanto, o servidor não aprova
+        const p = pedidosPortal.find(item => item.id === id) || {};
+        const res = await api(`${URL_API}/portal/pedidos/${id}/aprovar`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ valor: p.valor, prazo_dias: p.prazo_dias })
+        });
         const dados = await res.json();
         if (!res.ok) throw new Error(dados.erro);
         // Foi o próprio cliente que mudou o estado: não há nada a avisar

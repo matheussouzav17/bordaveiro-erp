@@ -92,3 +92,11 @@ test('preços do orçamento: total com IVA e erros', () => {
     assert.deepEqual(aplicarPrecos(itens, [{ preco: 10, modo_iva: 'acrescentar' }, { preco: 0, modo_iva: 'sem' }]), erro);
     assert.deepEqual(aplicarPrecos(itens, [{ preco: 10, modo_iva: 'acrescentar' }, { preco: 5, modo_iva: 'outro' }]), erro);
 });
+
+test('reenviar orçamento: o preço com IVA antigo não fica no produto quando o modo muda', () => {
+    const enviado = aplicarPrecos([{ nome: 'Boné', quantidade: 1 }], [{ preco: 12.3, modo_iva: 'incluido' }]).itens;
+    const reenviado = aplicarPrecos(enviado, [{ preco: 10, modo_iva: 'acrescentar' }]).itens[0];
+    assert.equal('preco_com_iva' in reenviado, false);
+    assert.equal(reenviado.preco, 10);
+    assert.equal(reenviado.com_iva, 12.3);
+});

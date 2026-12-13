@@ -1515,7 +1515,7 @@ function abrirEnviarOrcamento(id) {
               ${corTamanhos(i) ? `<br><small>${escapar(corTamanhos(i))}</small>` : ''}
               ${letraLocal(i) ? `<br><small>${escapar(letraLocal(i))}</small>` : ''}
               <div class="item-linha" style="margin-top: 6px;">
-                <div><small>Preço unitário (€)</small><input type="number" class="orc-preco" min="0" step="0.01" placeholder="0.00" value="${i.preco_com_iva || i.preco || ''}" oninput="atualizarTotalOrcamento()"></div>
+                <div><small>Preço unitário (€)</small><input type="number" class="orc-preco" min="0" step="0.01" placeholder="0.00" value="${(i.modo_iva === 'incluido' ? i.preco_com_iva : i.preco) || ''}" oninput="atualizarTotalOrcamento()"></div>
                 <div><small>IVA</small><select class="orc-modo" onchange="atualizarTotalOrcamento()">${MODOS_IVA_ORCAMENTO.map(([valor, texto]) =>
                     `<option value="${valor}"${(i.modo_iva || 'acrescentar') === valor ? ' selected' : ''}>${texto}</option>`).join('')}</select></div>
               </div>
@@ -1604,7 +1604,13 @@ function avisarOrcamentoWhatsApp(id) {
 async function aprovarOrcamentoConvidado(id) {
     if (!confirm(`Aprovar o orçamento nº ${id} em nome do cliente? O prazo de entrega começa a contar hoje.`)) return;
     try {
-        const res = await api(`${URL_API}/pedidos/${id}/aprovar-orcamento`, { method: 'PATCH' });
+        // Envia o valor e o prazo que estão no ecrã: se o orçamento mudou entretanto, o servidor não aprova
+        const p = pedidosGlobais.find(item => item.id === id) || {};
+        const res = await api(`${URL_API}/pedidos/${id}/aprovar-orcamento`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ valor: p.valor, prazo_dias: p.prazo_dias })
+        });
         const dados = await res.json();
         if (!res.ok) throw new Error(dados.erro);
         // Foi a equipa que aprovou: não há nada a avisar

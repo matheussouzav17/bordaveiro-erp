@@ -85,7 +85,8 @@ function aplicarPrecos(itens, precos) {
     precos.every(p => Number(p?.preco) > 0 && REGRA_MODOS_IVA.includes(p?.modo_iva));
   if (!validos) return { erro: 'Indique o preço de todos os produtos.' };
 
-  const comPrecos = lista.map((item, n) => ({
+  // Sem preco_com_iva antigo: só o modo 'incluido' o volta a pôr, senão um reenvio noutro modo mostrava o preço errado
+  const comPrecos = lista.map(({ preco_com_iva, ...item }, n) => ({
     ...item,
     ...calculos.calcularItemIva(parseInt(item.quantidade) || 1, Number(precos[n].preco), precos[n].modo_iva)
   }));
