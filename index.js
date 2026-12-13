@@ -37,7 +37,7 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY
 
 // Multer guarda temporariamente os ficheiros em memória; só aceita PNG e DST até 15 MB
 // Equipa: PNG e DST em campos separados. Portal: um único campo com imagens, PDF e matrizes de bordado
-const EXTENSOES = { imagem: /\.png$/i, dst: /\.dst$/i, ficheiro: /\.(png|jpe?g|pdf|dst|emb)$/i, pdf: /\.pdf$/i };
+const EXTENSOES = { imagem: /\.png$/i, dst: /\.dst$/i, ficheiro: /\.(png|jpe?g|pdf|dst|emb|pes|jef|xxx)$/i, pdf: /\.pdf$/i };
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 },
@@ -514,7 +514,7 @@ function tratarUpload(req, res, next) {
 // ==========================================
 const ESTADO_PEDIDO_PORTAL = 'Pedido Cliente';
 const uploadPortal = upload.fields([{ name: 'ficheiro', maxCount: MAX_FICHEIROS }]);
-// Imagens vão para arquivo_imagem (miniaturas); PDF, DST e EMB para arquivo_dst (botões de download)
+// Imagens vão para arquivo_imagem (miniaturas); PDF e quadros (EMB, PES, DST, JEF, XXX) para arquivo_dst (botões de download)
 const ehImagem = ficheiro => /\.(png|jpe?g)$/i.test(ficheiro.originalname);
 
 const texto = (valor, max) => String(valor ?? '').trim().slice(0, max);
@@ -579,7 +579,7 @@ function receberFicheirosPortal(req, res, next) {
     if (!erro) return next();
     const mensagem = erro.code === 'LIMIT_FILE_SIZE'
       ? 'Cada ficheiro pode ter no máximo 15 MB.'
-      : `Só são aceites ficheiros PNG, JPEG, PDF, DST e EMB, até ${MAX_FICHEIROS} no total.`;
+      : `Só são aceites ficheiros PNG, JPEG, PDF, EMB, PES, DST, JEF e XXX, até ${MAX_FICHEIROS} no total.`;
     res.status(400).json({ erro: mensagem });
   });
 }

@@ -6,7 +6,7 @@ const ehLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname) ||
 const URL_API = ehLocal && window.location.port !== '3000' ? 'http://localhost:3000' : '';
 const MAX_FICHEIROS = 6;
 const MAX_TAMANHO = 15 * 1024 * 1024;
-const EXTENSOES_PORTAL = /\.(png|jpe?g|pdf|dst|emb)$/i;
+const EXTENSOES_PORTAL = /\.(png|jpe?g|pdf|dst|emb|pes|jef|xxx)$/i;
 
 // Sessão própria do portal, separada da app da equipa
 const CHAVE_TOKEN = 'token_portal';
@@ -415,7 +415,7 @@ function validarFicheiros(input) {
     const ficheiros = [...input.files];
     let erro = '';
     if (ficheiros.length > MAX_FICHEIROS) erro = `Pode enviar no máximo ${MAX_FICHEIROS} ficheiros por pedido.`;
-    else if (ficheiros.some(f => !EXTENSOES_PORTAL.test(f.name))) erro = 'Só são aceites ficheiros PNG, JPEG, PDF, DST e EMB.';
+    else if (ficheiros.some(f => !EXTENSOES_PORTAL.test(f.name))) erro = 'Só são aceites ficheiros PNG, JPEG, PDF, EMB, PES, DST, JEF e XXX.';
     else if (ficheiros.some(f => f.size > MAX_TAMANHO)) erro = 'Cada ficheiro pode ter no máximo 15 MB.';
     if (!erro) return true;
     alert(erro);
