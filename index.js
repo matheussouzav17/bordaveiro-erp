@@ -8,7 +8,10 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { rateLimit } = require('express-rate-limit');
 const { criarToken, autenticar, apenasAdmin, apenasEquipa, apenasCliente } = require('./auth');
-const { validarConvidado, contaProvisoriaAtiva, podeCancelar } = require('./regras-portal');
+const {
+  validarConvidado, validarPedidoPortal, contaProvisoriaAtiva, podeCancelar, aplicarPrecos, hojeEmLisboa,
+  dataEntregaAprovada, PRAZOS_ORCAMENTO, ESTADO_ORCAMENTO_ENVIADO
+} = require('./regras-portal');
 
 const app = express();
 // Atrás de um proxy (Render, Railway, nginx...) defina TRUST_PROXY=1 no .env, para o limite de
@@ -22,7 +25,7 @@ app.use(express.urlencoded({ extended: true }));
 const FICHEIROS_PUBLICOS = new Set([
   '/', '/index.html', '/script.js', '/style.css', '/sw.js', '/manifest.json',
   '/logo.png', '/logo-192.png', '/logo-512.png', '/fundo.jpg',
-  '/portal.html', '/portal.js', '/chat.js', '/excel.js', '/calculos.js', '/etiqueta.js'
+  '/portal.html', '/portal.js', '/chat.js', '/excel.js', '/calculos.js', '/etiqueta.js', '/regras-portal.js'
 ]);
 // Endereço curto do portal para os clientes
 app.get('/portal', (req, res) => res.sendFile(path.join(__dirname, 'portal.html')));
@@ -448,8 +451,8 @@ const limiteConvidadoGlobal = rateLimit({
 });
 
 app.post('/portal/convidado', limiteConvidadoGlobal, limiteConvidado,(req, res, next) => receberFicheirosPortal(req, res, next), async (req, res) => {
-  const itens = itensDoCliente(req.body.itens);
-  if (!itens.length) return res.status(400).json({ erro: 'Indique pelo menos um produto.' });
+  const erroPedido = validarPedidoPortal(req.body.subtitulo, itensDoCliente(req.body.itens));
+  if (erroPedido) return res.status(400).json({ erro: erroPedido });
   const { erro, dados } = validarConvidado(req.body);
   if (erro) return res.status(400).json({ erro });
 
@@ -462,7 +465,7 @@ app.post('/portal/convidado', limiteConvidadoGlobal, limiteConvidado,(req, res, 
   let conta = null;
   try {
     const { data: novoCliente, error: erroCliente } = await supabase.from('clientes')
-      .insert([{ nome: dados.nome, email: dados.email, telefone: dados.telefone }]).select('id').single();
+      .insert([{ nome: dados.nome, email: dados.email, telefone: dados.telefone, nif: dados.nif }]).select('id').single();
     if (erroCliente) throw erroCliente;
     cliente = novoCliente;
 
@@ -515,7 +518,8 @@ const ehImagem = ficheiro => /\.(png|jpe?g)$/i.test(ficheiro.originalname);
 const texto = (valor, max) => String(valor ?? '').trim().slice(0, max);
 const dataValida = valor => (/^\d{4}-\d{2}-\d{2}$/.test(valor || '') ? valor : null);
 
-// Só guarda nome, descrição, cor/código da linha, cor, género, tamanhos, letra, local e quantidade de cada produto
+// Só guarda nome, descrição, cor/código da linha, cor, género, tamanhos, letra, local, tamanho do bordado,
+// observação e quantidade de cada produto (os obrigatórios são verificados por validarPedidoPortal)
 function itensDoCliente(json) {
   let itens;
   try { itens = JSON.parse(json || '[]'); } catch { return []; }
@@ -530,10 +534,10 @@ function itensDoCliente(json) {
       tamanhos: texto(i?.tamanhos, 300),
       letra: texto(i?.letra, 100),
       local: texto(i?.local, 150),
+      tamanho_bordado: texto(i?.tamanho_bordado, 30),
       observacao: texto(i?.observacao, 500),
       quantidade: Math.min(Math.max(parseInt(i?.quantidade) || 1, 1), 10000)
     }))
-    .filter(i => i.nome)
     .slice(0, 30);
 }
 
@@ -546,9 +550,12 @@ app.get('/portal/pedidos', apenasCliente, async (req, res) => {
     .neq('status', 'Orçamento')
     .order('id', { ascending: false });
 
-  let { data, error } = await consultar(`${campos}, em_producao`);
-  // Sem a migração 04 a coluna em_producao ainda não existe: o portal continua a funcionar sem ela
-  if (error && error.code === '42703') ({ data, error } = await consultar(campos));
+  // O convidado (conta provisória) vê o valor, o prazo e o PDF do seu orçamento; os outros clientes não veem valores
+  const { provisoria } = await contaCliente(req.utilizador.id);
+  const doOrcamento = provisoria ? ', valor, arquivo_pdf' : '';
+  let { data, error } = await consultar(`${campos}${doOrcamento}, em_producao${provisoria ? ', prazo_dias, data_aprovacao' : ''}`);
+  // Sem as migrações 04/06 as colunas novas ainda não existem: o portal continua a funcionar sem elas
+  if (error && error.code === '42703') ({ data, error } = await consultar(`${campos}${doOrcamento}`));
 
   if (error) {
     console.error(error);
@@ -557,7 +564,7 @@ app.get('/portal/pedidos', apenasCliente, async (req, res) => {
 
   // Os preços que a Bordaveiro acrescentar aos produtos não são mostrados ao cliente
   (data || []).forEach(p => {
-    if (Array.isArray(p.itens)) p.itens = p.itens.map(({ nome, descricao, codigos, cor, genero, tamanhos, letra, local, observacao, quantidade }) => ({ nome, descricao, codigos, cor, genero, tamanhos, letra, local, observacao, quantidade }));
+    if (Array.isArray(p.itens)) p.itens = p.itens.map(({ nome, descricao, codigos, cor, genero, tamanhos, letra, local, tamanho_bordado, observacao, quantidade }) => ({ nome, descricao, codigos, cor, genero, tamanhos, letra, local, tamanho_bordado, observacao, quantidade }));
   });
   res.json(await assinarFicheiros(data || []));
 });
@@ -603,7 +610,8 @@ async function criarPedidoPortal(clienteId, body, ficheiros, { comData }) {
 
 app.post('/portal/pedidos', apenasCliente, receberFicheirosPortal, async (req, res) => {
   try {
-    if (!itensDoCliente(req.body.itens).length) return res.status(400).json({ erro: 'Indique pelo menos um produto.' });
+    const erroPedido = validarPedidoPortal(req.body.subtitulo, itensDoCliente(req.body.itens));
+    if (erroPedido) return res.status(400).json({ erro: erroPedido });
     if ((await contaCliente(req.utilizador.id)).provisoria) {
       return res.status(403).json({ erro: 'A sua conta provisória serve só para acompanhar o pedido já feito.' });
     }
@@ -648,6 +656,12 @@ app.post('/portal/pedidos/:id/cancelar', apenasCliente, async (req, res) => {
   }
   if (!data.length) return res.status(409).json({ erro: 'O pedido foi atualizado entretanto. Recarregue a página.' });
   res.json({ sucesso: true });
+});
+
+// O convidado aprova o orçamento: a data de entrega conta a partir de hoje
+app.post('/portal/pedidos/:id/aprovar', apenasCliente, async (req, res) => {
+  const { estado, corpo } = await aprovarOrcamento(req.params.id, req.utilizador.cliente_id);
+  res.status(estado).json(corpo);
 });
 
 // Opções da conta que o portal precisa de saber (lidas da base de dados, não do token,
@@ -905,6 +919,7 @@ app.post('/pedidos', tratarUpload, async (req, res) => {
 app.put('/pedidos/:id', tratarUpload, async (req, res) => {
   try {
     const { id } = req.params;
+    if (await aguardaAprovacao(req.params.id)) return res.status(409).json({ erro: MSG_AGUARDA_APROVACAO });
     const dados = req.body;
 
     // Mantém os ficheiros que o utilizador não removeu e junta os novos
@@ -940,6 +955,7 @@ app.put('/pedidos/:id', tratarUpload, async (req, res) => {
 app.patch('/pedidos/:id/status', async (req, res) => {
   const { status } = req.body;
   if (!ESTADOS_EQUIPA.includes(status)) return res.status(400).json({ erro: 'Estado inválido.' });
+  if (await aguardaAprovacao(req.params.id)) return res.status(409).json({ erro: MSG_AGUARDA_APROVACAO });
   const { data, error } = await supabase.from('pedidos').update({ status }).eq('id', req.params.id).select('id');
   if (error) return erroBD(res, error, 'Erro ao mudar o estado do pedido.');
   if (!data.length) return res.status(404).json({ erro: 'Pedido não encontrado.' });
@@ -974,6 +990,8 @@ app.patch('/pedidos/:id/confirmar', async (req, res) => {
   const valor = parseFloat(req.body.valor);
   if (!(valor > 0)) return res.status(400).json({ erro: 'Indique o valor do pedido.' });
   if (!dataEntrega) return res.status(400).json({ erro: 'Indique a data de entrega.' });
+  const { pedido: lido } = await pedidoComConvidado(req.params.id);
+  if (lido?.convidado) return res.status(409).json({ erro: 'Pedido de convidado: use "Enviar orçamento".' });
 
   const { data, error } = await supabase
     .from('pedidos')
@@ -988,6 +1006,82 @@ app.patch('/pedidos/:id/confirmar', async (req, res) => {
   }
   if (!data.length) return res.status(409).json({ erro: 'Este pedido já foi confirmado.' });
   res.json({ sucesso: true });
+});
+
+// ==========================================
+// ORÇAMENTO DE CONVIDADO
+// A Bordaveiro põe os preços e o prazo (Orçamento Enviado); o convidado aprova no portal, ou a equipa aprova
+// em nome dele. A data de entrega é o dia da aprovação (em Portugal) mais o prazo.
+// ==========================================
+const MSG_AGUARDA_APROVACAO = 'Este orçamento aguarda aprovação do cliente. Use "Enviar orçamento" para o alterar.';
+
+// Pedido com o estado, os itens, o prazo e se é de um convidado (cliente com conta provisória)
+async function pedidoComConvidado(id) {
+  const consultar = colunas => supabase.from('pedidos').select(colunas).eq('id', id).maybeSingle();
+  let { data, error } = await consultar('id, status, itens, prazo_dias, cliente_id, clientes(utilizadores(provisoria))');
+  // Sem as migrações 05/06: sem prazo nem contas provisórias
+  if (error && error.code === '42703') ({ data, error } = await consultar('id, status, itens, cliente_id'));
+  if (error || !data) return { error, pedido: null };
+  const contas = [].concat(data.clientes?.utilizadores || []);
+  return { pedido: { ...data, convidado: contas.some(u => u.provisoria) } };
+}
+
+async function aguardaAprovacao(id) {
+  const { data } = await supabase.from('pedidos').select('status').eq('id', id).maybeSingle();
+  return data?.status === ESTADO_ORCAMENTO_ENVIADO;
+}
+
+// Aprova o orçamento: com clienteId só aceita um pedido desse cliente (portal); sem ele é a equipa a aprovar
+async function aprovarOrcamento(id, clienteId) {
+  const { pedido, error } = await pedidoComConvidado(id);
+  if (error) {
+    console.error(error);
+    return { estado: 500, corpo: { erro: 'Erro ao aprovar o orçamento.' } };
+  }
+  if (!pedido || (clienteId && String(pedido.cliente_id) !== String(clienteId))) {
+    return { estado: 404, corpo: { erro: 'Pedido não encontrado.' } };
+  }
+  const jaNaoEspera = { estado: 409, corpo: { erro: 'Este orçamento já não está à espera de aprovação. Recarregue a página.' } };
+  if (pedido.status !== ESTADO_ORCAMENTO_ENVIADO || !pedido.prazo_dias) return jaNaoEspera;
+
+  const hoje = hojeEmLisboa(new Date());
+  const data_entrega = dataEntregaAprovada(hoje, pedido.prazo_dias);
+  const { data, error: erroUpdate } = await supabase.from('pedidos')
+    .update({ status: 'Pendente', data_aprovacao: hoje, data_entrega })
+    .eq('id', id).eq('status', ESTADO_ORCAMENTO_ENVIADO).select('id');
+  if (erroUpdate) {
+    console.error(erroUpdate);
+    return { estado: 500, corpo: { erro: 'Erro ao aprovar o orçamento.' } };
+  }
+  if (!data.length) return jaNaoEspera;
+  return { estado: 200, corpo: { sucesso: true, data_entrega } };
+}
+
+// A equipa envia (ou volta a enviar) o orçamento: um preço e um modo de IVA por produto, e o prazo em dias
+app.patch('/pedidos/:id/orcamento', async (req, res) => {
+  const { pedido, error } = await pedidoComConvidado(req.params.id);
+  if (error) return erroBD(res, error, 'Erro ao enviar o orçamento.');
+  if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+  if (!pedido.convidado || ![ESTADO_PEDIDO_PORTAL, ESTADO_ORCAMENTO_ENVIADO].includes(pedido.status)) {
+    return res.status(409).json({ erro: 'Só os pedidos de convidados levam orçamento.' });
+  }
+  const prazo_dias = Number(req.body.prazo_dias);
+  if (!PRAZOS_ORCAMENTO.includes(prazo_dias)) return res.status(400).json({ erro: 'Escolha o prazo de entrega.' });
+  const precos = aplicarPrecos(pedido.itens, req.body.precos);
+  if (precos.erro) return res.status(400).json({ erro: precos.erro });
+
+  const { data, error: erroUpdate } = await supabase.from('pedidos')
+    .update({ itens: precos.itens, valor: precos.valor, prazo_dias, status: ESTADO_ORCAMENTO_ENVIADO })
+    .eq('id', pedido.id).eq('status', pedido.status).select('id');
+  if (erroUpdate) return erroBD(res, erroUpdate, 'Erro ao enviar o orçamento.');
+  if (!data.length) return res.status(409).json({ erro: 'O pedido foi atualizado entretanto. Recarregue a página.' });
+  res.json({ sucesso: true, valor: precos.valor });
+});
+
+// A equipa aprova em nome do convidado (por exemplo, quando ele responde pelo WhatsApp)
+app.patch('/pedidos/:id/aprovar-orcamento', async (req, res) => {
+  const { estado, corpo } = await aprovarOrcamento(req.params.id, null);
+  res.status(estado).json(corpo);
 });
 
 // O PDF gerado na aplicação: cada pedido guarda só a última versão
