@@ -1,13 +1,16 @@
 // Correr com: npm test
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { validarConvidado, contaProvisoriaAtiva, podeCancelar } = require('../regras-portal');
+const {
+    validarConvidado, contaProvisoriaAtiva, podeCancelar, validarPedidoPortal, hojeEmLisboa,
+    dataEntregaAprovada, aplicarPrecos, PRAZOS_ORCAMENTO, ESTADO_ORCAMENTO_ENVIADO
+} = require('../regras-portal');
 
-const base = { nome: ' Ana Silva ', email: ' ana@exemplo.pt ', telefone: ' 912345678 ', senha: '12345678' };
+const base = { nome: ' Ana Silva ', email: ' ana@exemplo.pt ', telefone: ' 912345678 ', senha: '12345678', nif: '123456789' };
 
 test('convidado válido devolve os dados sem espaços nas pontas', () => {
     assert.deepEqual(validarConvidado(base), {
-        dados: { nome: 'Ana Silva', email: 'ana@exemplo.pt', telefone: '912345678', senha: '12345678' }
+        dados: { nome: 'Ana Silva', email: 'ana@exemplo.pt', telefone: '912345678', senha: '12345678', nif: '123456789' }
     });
 });
 
@@ -38,7 +41,54 @@ test('cancelar: regra normal e conta provisória', () => {
     assert.equal(podeCancelar({ status: 'Pedido Cliente' }, false), true);
     assert.equal(podeCancelar({ status: 'Pedido Cliente' }, true), true);
     assert.equal(podeCancelar(mesmaData, false), false);
-    assert.equal(podeCancelar(mesmaData, true), true);
     assert.equal(podeCancelar(novaData, false), true);
+    assert.equal(podeCancelar({ status: ESTADO_ORCAMENTO_ENVIADO }, true), true);
+    assert.equal(podeCancelar({ status: ESTADO_ORCAMENTO_ENVIADO }, false), false);
+    assert.equal(podeCancelar(mesmaData, true), false);
     assert.equal(podeCancelar({ status: 'Concluído', data_entrega: '2027-01-10' }, true), false);
+});
+
+test('NIF do convidado: 9 dígitos, espaços ignorados', () => {
+    assert.equal(validarConvidado({ ...base, nif: '123 456 789' }).dados.nif, '123456789');
+    assert.deepEqual(validarConvidado({ ...base, nif: '12345' }), { erro: 'Indique um NIF válido (9 dígitos).' });
+    const { nif, ...semNif } = base;
+    assert.deepEqual(validarConvidado(semNif), { erro: 'Indique um NIF válido (9 dígitos).' });
+});
+
+const item = { nome: 'Polo', cor: 'Preto', tamanhos: '2 M', local: 'Peito', tamanho_bordado: '8 × 5' };
+
+test('pedido do portal: título e campos obrigatórios de cada produto', () => {
+    assert.equal(validarPedidoPortal('Fardas', [item]), null);
+    assert.equal(validarPedidoPortal('Fardas', [{ ...item, tamanhos: '3 Único' }]), null);
+    assert.equal(validarPedidoPortal('', [item]), 'Indique o título do pedido.');
+    assert.equal(validarPedidoPortal('Fardas', []), 'Indique pelo menos um produto.');
+    assert.equal(validarPedidoPortal('Fardas', [item, { ...item, cor: '' }]), 'Produto 2: indique a cor do artigo.');
+    assert.equal(validarPedidoPortal('Fardas', [{ ...item, tamanhos: '' }]), 'Produto 1: indique os tamanhos.');
+    assert.equal(validarPedidoPortal('Fardas', [{ ...item, local: '' }]), 'Produto 1: indique o local do bordado.');
+    assert.equal(validarPedidoPortal('Fardas', [{ ...item, tamanho_bordado: '' }]), 'Produto 1: indique o tamanho do bordado (cm).');
+    assert.equal(validarPedidoPortal('Fardas', [{ ...item, nome: '' }]), 'Produto 1: indique o nome.');
+});
+
+test('hoje em Lisboa: verão UTC+1, inverno UTC+0', () => {
+    assert.equal(hojeEmLisboa(new Date('2026-07-01T23:30:00Z')), '2026-07-02');
+    assert.equal(hojeEmLisboa(new Date('2026-12-13T23:30:00Z')), '2026-12-13');
+});
+
+test('data de entrega: dia da aprovação mais o prazo', () => {
+    assert.deepEqual(PRAZOS_ORCAMENTO, [7, 10, 15, 20, 30]);
+    assert.equal(dataEntregaAprovada('2026-12-13', 7), '2026-12-20');
+    assert.equal(dataEntregaAprovada('2026-12-28', 10), '2027-01-07');
+});
+
+test('preços do orçamento: total com IVA e erros', () => {
+    const itens = [{ nome: 'Polo', quantidade: 2 }, { nome: 'Boné', quantidade: 1 }];
+    const r = aplicarPrecos(itens, [{ preco: 10, modo_iva: 'acrescentar' }, { preco: 12.3, modo_iva: 'incluido' }]);
+    assert.equal(r.valor, 36.9);
+    assert.equal(r.itens[0].com_iva, 24.6);
+    assert.equal(r.itens[1].modo_iva, 'incluido');
+    assert.equal(r.itens[0].nome, 'Polo');
+    const erro = { erro: 'Indique o preço de todos os produtos.' };
+    assert.deepEqual(aplicarPrecos(itens, [{ preco: 10, modo_iva: 'acrescentar' }]), erro);
+    assert.deepEqual(aplicarPrecos(itens, [{ preco: 10, modo_iva: 'acrescentar' }, { preco: 0, modo_iva: 'sem' }]), erro);
+    assert.deepEqual(aplicarPrecos(itens, [{ preco: 10, modo_iva: 'acrescentar' }, { preco: 5, modo_iva: 'outro' }]), erro);
 });
