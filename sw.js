@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bordaveiro-v9'; // Mudar a versão força a atualização e apaga a cache antiga
+const CACHE_NAME = 'bordaveiro-v10'; // Mudar a versão força a atualização e apaga a cache antiga
 
 const ASSETS = [
   './',
@@ -9,6 +9,8 @@ const ASSETS = [
   './chat.js',
   './excel.js',
   './etiqueta.js',
+  './ficha.js',
+  './digitalizar.js',
   './style.css',
   './manifest.json',
   './logo.png'

@@ -29,7 +29,7 @@ const FICHEIROS_PUBLICOS = new Set([
   '/', '/index.html', '/script.js', '/style.css', '/sw.js', '/manifest.json',
   '/logo.png', '/logo-192.png', '/logo-512.png', '/fundo.jpg',
   '/portal.html', '/portal.js', '/chat.js', '/excel.js', '/calculos.js', '/etiqueta.js', '/regras-portal.js',
-  '/site.html'
+  '/ficha.js', '/digitalizar.js', '/site.html'
 ]);
 // Em bordaveiro.pt a raiz abre o site; no endereço do Render (e em localhost) continua o painel da equipa
 const DOMINIOS_SITE = dominiosDoSite(process.env.SITE_DOMINIOS);

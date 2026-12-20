@@ -855,6 +855,12 @@ const TAMANHOS = ['Infantil', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5
 // Artigos sem tamanho (bonés, sacos...) usam "Tamanho único", guardado como "2 Único"
 const nomeTamanho = t => (t === 'Único' ? 'Tamanho único' : t);
 
+// Letra e local: no Novo Pedido só aparecem nos produtos vindos de uma ficha digitalizada
+const camposLetraLocal = () => `
+      <div class="item-linha item-letra-local">
+        <div><small>Letra</small><input type="text" class="item-letra" placeholder="Ex: Cursiva, Arial"></div>
+        <div><small>Local do bordado</small><input type="text" class="item-local" placeholder="Ex: Peito esquerdo, costas"></div>
+      </div>`;
 const camposTamanhos = () => `
       <small>Tamanhos (quantidade de cada)</small>
       <div class="item-tamanhos">${TAMANHOS.map(t => `
@@ -901,6 +907,7 @@ function adicionarItemPedido(item = {}) {
         <div><small>Género</small><select class="item-genero"><option value="">—</option><option>Masculino</option><option>Feminino</option></select></div>
       </div>
       ${camposTamanhos()}
+      ${'letra' in item || 'local' in item ? camposLetraLocal() : ''}
       ${camposPrecoIva('atualizarTotaisIva()')}
       <div class="item-calculo">
         <span>Sem IVA: <strong class="item-sem-iva">€ 0.00</strong></span>
@@ -912,6 +919,10 @@ function adicionarItemPedido(item = {}) {
     div.querySelector('.item-codigos').value = item.codigos || '';
     div.querySelector('.item-cor').value = item.cor || '';
     div.querySelector('.item-genero').value = item.genero || '';
+    if (div.querySelector('.item-letra')) {
+        div.querySelector('.item-letra').value = item.letra || '';
+        div.querySelector('.item-local').value = item.local || '';
+    }
     preencherTamanhos(div, item.tamanhos);
     if (item.quantidade) div.querySelector('.item-qtd').value = item.quantidade;
     preencherPrecoIva(div, item);
@@ -925,6 +936,9 @@ function lerItensPedido() {
         const quantidade = parseInt(div.querySelector('.item-qtd').value) || 1;
         const preco = parseFloat(div.querySelector('.item-preco').value) || 0;
         const valores = calcularItemIva(quantidade, preco, div.querySelector('.item-modo-iva').value, parseInt(div.querySelector('.item-desconto').value) || 0);
+        // Letra e local só existem nos produtos vindos de uma ficha digitalizada
+        const letra = div.querySelector('.item-letra');
+        const local = div.querySelector('.item-local');
         return {
             nome: div.querySelector('.item-nome').value.trim(),
             descricao: div.querySelector('.item-descricao').value.trim(),
@@ -932,6 +946,7 @@ function lerItensPedido() {
             cor: div.querySelector('.item-cor').value.trim(),
             genero: div.querySelector('.item-genero').value,
             tamanhos: lerTamanhos(div),
+            ...(letra && { letra: letra.value.trim(), local: local.value.trim() }),
             observacao: div.querySelector('.item-observacao').value.trim(),
             quantidade, ...valores, _div: div
         };
@@ -965,6 +980,8 @@ function limparFormularioPedido() {
     ['pesquisa-cliente-input', 'novo-cliente-id', 'novo-subtitulo', 'novo-valor',
      'novo-valor-pago', 'nova-imagem', 'novo-dst', 'nova-data-producao', 'nova-data-entrega']
         .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    // O subtítulo não é recriado: tira o destaque de uma ficha digitalizada antes
+    document.getElementById('novo-subtitulo').classList.remove('campo-lido');
     document.getElementById('lista-itens-pedido').innerHTML = '';
     adicionarItemPedido();
 }
@@ -1069,6 +1086,17 @@ function encontrarPedidoDuplicado(clienteId, ehOrcamento, itens, valor, subtitul
     });
 }
 
+// Não deixa gravar se uma linha com local, letra ou cor ia ser descartada por não ter nome nem preço
+// (acontece com fichas digitalizadas). linhaSemNome está em ficha.js
+function avisarLinhaSemNome(itens, msg) {
+    const n = linhaSemNome(itens);
+    if (n < 0) return false;
+    msg.style.color = 'red';
+    msg.innerText = `O produto ${n + 1} tem local, letra ou cor da linha, mas não tem nome. Preencha o nome do produto ou apague a linha.`;
+    itens[n]._div.querySelector('.item-nome').focus();
+    return true;
+}
+
 // Guarda um pedido (status 'Pendente') ou um orçamento (status 'Orçamento')
 async function guardarPedido(status = 'Pendente') {
     const ehOrcamento = status === 'Orçamento';
@@ -1076,6 +1104,7 @@ async function guardarPedido(status = 'Pendente') {
     const msg = document.getElementById('msg-novo-pedido');
 
     if (!clienteId) { msg.style.color = 'red'; msg.innerText = 'Selecione um cliente.'; return; }
+    if (avisarLinhaSemNome(lerItensPedido(), msg)) return;
     if (!itensValidos().some(i => i.nome)) { msg.style.color = 'red'; msg.innerText = 'Indique o nome de pelo menos um produto.'; return; }
     if (ehOrcamento && !(parseFloat(document.getElementById('novo-valor').value) > 0)) {
         msg.style.color = 'red'; msg.innerText = 'Para gerar o orçamento, preencha o valor.'; return;
@@ -1187,6 +1216,7 @@ let clienteRapido = 'DP';
 
 function limparModalDP() {
     ['dp-subtitulo', 'dp-data-entrega', 'dp-imagem', 'dp-dst'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('dp-subtitulo').classList.remove('campo-lido');
     document.getElementById('lista-itens-dp').innerHTML = '';
     document.getElementById('msg-dp-pedido').innerText = '';
 }
@@ -1260,6 +1290,7 @@ function atualizarTotalDP() {
 
 async function criarPedidoDP() {
     const msg = document.getElementById('msg-dp-pedido');
+    if (avisarLinhaSemNome(lerItensDP(), msg)) return;
     const itens = lerItensDP().filter(i => i.nome || i.sem_iva > 0).map(({ _div, ...i }) => i);
     const descricao = itens.map(i => i.nome).filter(Boolean).join(', ');
     const valor = arred(itens.reduce((s, i) => s + i.sem_iva, 0));

@@ -17,6 +17,7 @@ Funciona no browser e pode ser instalado no telemóvel como app (PWA).
 - **PDF do orçamento/pedido** com logótipo, imagens do bordado, totais, dados de pagamento e prazo de entrega em dias.
 - **Ficheiros** de cada pedido: imagens PNG e matrizes de bordado DST.
 - **Registo rápido DP** para pedidos de parceiros (sem IVA).
+- **Digitalizar fichas** (Novo Pedido e Registo Rápido): lê fotos de fichas impressas no próprio navegador (Tesseract.js, gratuito) e preenche o nome da encomenda, o local, a letra e os códigos das linhas, a amarelo para conferir. Só o recorte da ficha (em tons de cinza) fica anexado ao pedido.
 - **Aba Portal** com os pedidos feitos pelos clientes, para confirmar a data de entrega e o valor.
 - **Orçamento de convidado**: preço por produto, abertura do quadro (quando o cliente ainda não tem o quadro), condição de pagamento (total no ato, 50/50 ou 70/30), prazo (7, 10, 15, 20 ou 30 dias a contar do pagamento), "Avisar por WhatsApp", "Aprovar em nome do cliente" e "Registar pagamento e oficializar".
 - **Avisos com som** quando um cliente faz ou cancela um pedido no portal.
@@ -55,6 +56,8 @@ Funciona no browser e pode ser instalado no telemóvel como app (PWA).
 ├── index.html     # painel da equipa
 ├── script.js      # lógica do painel
 ├── calculos.js    # cálculos de IVA, descontos e valores (testados com `npm test`)
+├── ficha.js       # separa os campos das fichas digitalizadas (testado com `npm test`)
+├── digitalizar.js # botão "Digitalizar fichas": leitura (Tesseract.js) e preenchimento do pedido
 ├── testes/        # testes automáticos
 ├── portal.html    # portal do cliente
 ├── portal.js      # lógica do portal

@@ -268,3 +268,6 @@ body.modo-convidado #pergunta-quadro { display: block; }
 .explicacao-quadro h3 { color: #c9a45c; margin: 0 0 8px; font-family: 'Times New Roman', serif; font-style: italic; font-size: 22px; }
 .explicacao-quadro p { margin: 6px 0; font-size: 14px; }
 .explicacao-quadro strong { color: #c9a45c; }
+
+/* Campos preenchidos pela leitura de uma ficha, até serem conferidos */
+.campo-lido { background: #fff3b0 !important; }

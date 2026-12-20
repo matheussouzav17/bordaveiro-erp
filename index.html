@@ -97,6 +97,7 @@
                 <button class="btn-small" style="background: #A67B5B;" onclick="abrirModalCliente()">Novo Cliente</button>
                 <button class="btn-small" style="background: #C38D59;" onclick="abrirModalDP()">Pedido DP</button>
                 <button class="btn-small" style="background: #C38D59;" onclick="abrirModalDP('WORKSHOP')">Pedido WORKSHOP</button>
+                <button class="btn-small" style="background: #4A2511;" id="btn-digitalizar-pedido" onclick="escolherFichas('pedido')" title="Ler fotos de fichas impressas e preencher o pedido">Digitalizar fichas</button>
               </div>
             </div>
 
@@ -530,6 +531,7 @@
 
       <div class="caixa-produtos">
         <label style="display: block; font-weight: bold; margin-bottom: 10px; color: #4A2511;">Produtos / Serviços</label>
+        <button type="button" class="btn-small" style="background: #4A2511; margin-bottom: 10px;" id="btn-digitalizar-dp" onclick="escolherFichas('dp')" title="Ler fotos de fichas impressas e preencher o pedido">Digitalizar fichas</button>
         <div id="lista-itens-dp"></div>
         <button type="button" class="btn-small" style="background: #A67B5B;" onclick="adicionarItemDP()">+ Adicionar produto</button>
         <div class="totais-iva">
@@ -559,12 +561,16 @@
   </div>
 
   <div id="avisos-estado" aria-live="polite"></div>
+  <!-- "image/*" (e não só PNG/JPG) para o Android oferecer a câmara além da galeria -->
+  <input type="file" id="input-fichas" accept="image/*" multiple hidden onchange="digitalizarFichas([...this.files], destinoDigitalizar)">
 
   <script src="chat.js"></script>
   <script src="calculos.js"></script>
   <script src="regras-portal.js"></script>
   <script src="etiqueta.js"></script>
   <script src="script.js"></script>
+  <script src="ficha.js"></script>
+  <script src="digitalizar.js"></script>
 
 </body>
 </html>
