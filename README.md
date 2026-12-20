@@ -82,7 +82,15 @@ Funciona no browser e pode ser instalado no telemóvel como app (PWA).
    SUPABASE_KEY=chave-do-supabase
    JWT_SECRET=um-segredo-longo-e-aleatorio
    PORT=3000
+   # Opcional: avaliações do Google no site (rota /api/avaliacoes-google)
+   GOOGLE_PLACES_KEY=chave-da-google-cloud
+   GOOGLE_PLACE_ID=id-do-lugar-no-google
    ```
+
+   Para as avaliações do Google: na Google Cloud, ative a **Places API (New)**, crie uma chave e restrinja-a
+   a essa API. O Place ID da Bordaveiro encontra-se no
+   [Place ID Finder](https://developers.google.com/maps/documentation/places/web-service/place-id).
+   A Google devolve no máximo 5 avaliações e o servidor guarda-as 6 horas.
 
 4. Inicie o servidor:
 

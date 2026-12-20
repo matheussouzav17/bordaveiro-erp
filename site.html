@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bordaveiro Personalização</title>
+<meta name="claude:search" content="Site institucional da Bordaveiro Personalização, empresa de bordados personalizados: história, serviços, galeria de trabalhos, avaliações do Google e contactos, com ligação ao Portal do Cliente para pedir orçamento. Visual creme e castanho com tracejados de costura. Página de apresentação de uma empresa de bordados.">
+<meta name="description" content="Bordados personalizados: fardas, roupa de bebé e peças com o seu logótipo. Peça o orçamento online no Portal do Cliente.">
+<link rel="icon" href="logo-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+tailwind.config = {
+  theme: { extend: {
+    colors: {
+      // Paleta do site Bordaveiro (style.css)
+      brand: { DEFAULT: '#593122', dark: '#3E1F16' }, bark: '#4A2511', caramel: '#8C5E3C',
+      sand: '#EADDCE', honey: '#C38D59', linen: '#FAF6F2', ink: '#33241A'
+    },
+    fontFamily: { display: ['Fraunces', 'Georgia', 'serif'], sans: ['Inter', 'system-ui', 'sans-serif'] }
+  } }
+};
+</script>
+<style>
+:root{color-scheme:light}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;background:#FAF6F2;color:#33241A;font-family:Inter,system-ui,sans-serif;overflow-x:clip}
+*{min-width:0}
+h1,h2,h3{color:#4A2511}
+.text-white h2,.text-white h3,footer h3{color:inherit}
+input,select,textarea{font-size:16px}
+:focus-visible{outline:3px solid #8C5E3C;outline-offset:2px}
+.stitch-b{border:2px dashed #C38D59}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.fade-up{animation:fadeUp .5s ease both}
+@keyframes pop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+.pop{animation:pop .25s ease both}
+@keyframes stitch{to{stroke-dashoffset:-36}}
+.stitch{animation:stitch 2.6s linear infinite}
+.no-bar{scrollbar-width:none}.no-bar::-webkit-scrollbar{display:none}
+.clamp-5{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:40px 16px;font:500 17px Inter,sans-serif;color:#4A2511">A carregar o site da Bordaveiro…</p></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>window.react = window.React;</script>
+<script src="https://unpkg.com/lucide-react@0.460.0/dist/umd/lucide-react.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.2/babel.min.js"></script>
+
+<script type="text/babel" data-presets="react">
+{
+const { useState, useEffect, useRef } = React;
+
+// =====================================================================
+// CONTEÚDO A PREENCHER
+// =====================================================================
+
+// História da Bordaveiro. Enquanto os parágrafos estiverem vazios, o site mostra um espaço reservado.
+const HISTORIA = {
+  titulo: '25 anos a bordar, 6 em Aveiro',
+  paragrafos: [
+    'A Bordaveiro junta 25 anos de experiência na arte de bordar em têxtil. Há 6 anos abrimos em Aveiro a nossa loja e produção, na Rua Dr. Mário Sacramento, 57B, na Glória.',
+    'É aqui que cada peça ganha forma: das fardas de empresa ao enxoval de bebé, dos batizados às equipas desportivas, tratamos cada trabalho com o mesmo cuidado, do primeiro ponto à entrega.'
+  ],
+  // Números em destaque ao lado do texto
+  numeros: [
+    ['25', 'anos de experiência em bordado têxtil'],
+    ['6', 'anos de loja e produção em Aveiro'],
+    ['35 000+', 'desenhos exclusivos'],
+    ['300+', 'cores de linha Madeira']
+  ],
+  marcos: [
+    // { ano: '2019', texto: 'Abertura da loja em Aveiro' },
+  ],
+  foto: ''                    // ex.: 'fotos-site/equipa.jpg'
+};
+
+// Fotos de trabalhos: ficheiros na pasta fotos-site/ do projeto (JPG até 1200 px; os originais ficam em fotos-originais/).
+// As categorias aparecem como filtros, pela ordem em que surgem aqui. A primeira foto fica em destaque (maior).
+const FOTOS = [
+  { src: 'fotos-site/manta-bebe-jasmine.jpg', titulo: 'Manta de bebé com princesa e nome', categoria: 'Bebé e criança' },
+  { src: 'fotos-site/emblemas-bombeiros-mira.jpg', titulo: 'Emblemas para os Bombeiros de Mira', categoria: 'Emblemas' },
+  { src: 'fotos-site/bones-esgueira.jpg', titulo: 'Bonés bordados para o Esgueira', categoria: 'Empresas e clubes' },
+  { src: 'fotos-site/toalha-batismo-elay.jpg', titulo: 'Toalha de batismo em linho', categoria: 'Bebé e criança' },
+  { src: 'fotos-site/borboletas-na-maquina.jpg', titulo: 'Borboletas a bordar na máquina', categoria: 'Na máquina' },
+  { src: 'fotos-site/tshirts-coroa.jpg', titulo: 'T-shirts com logótipo de coroa', categoria: 'Empresas e clubes' },
+  { src: 'fotos-site/emblemas-frase.jpg', titulo: 'Emblemas com frase personalizada', categoria: 'Emblemas' },
+  { src: 'fotos-site/faixa-wagner.jpg', titulo: 'Faixa de artes marciais com nome', categoria: 'Personalizados' },
+  { src: 'fotos-site/estrela-natal-conguito.jpg', titulo: 'Estrela de Natal com o nome do patudo', categoria: 'Personalizados' }
+];
+
+// Contactos: só aparecem os que estiverem preenchidos
+const CONTACTOS = {
+  morada: 'R. Dr. Mário Sacramento 57 B, Glória, 3810-106 Aveiro',
+  telefone: '',               // ex.: '234 000 000'
+  whatsapp: '351915831169',  // só dígitos com indicativo
+  email: '',
+  instagram: 'bordaveiro',    // sem @
+  horario: ''                 // ex.: 'Segunda a sexta, 9h às 19h'
+};
+
+// =====================================================================
+
+// Relativo: abre o portal no mesmo domínio do site (www.bordaveiro.pt/portal, ou o endereço do Render)
+const PORTAL_URL = '/portal';
+// No servidor da Bordaveiro (/site) as avaliações e o mapa funcionam; numa pré-visualização não
+const NO_SERVIDOR = /\/site(\.html)?$/.test(location.pathname) || /(^|\.)bordaveiro\.pt$/.test(location.hostname);
+const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Bordaveiro Personalização em Bordados, ' + CONTACTOS.morada);
+
+const LR = window.LucideReact || {};
+const I = {};
+['Menu','X','Star','ArrowRight','MapPin','Phone','Mail','Clock','Instagram','MessageCircle','Upload','FileText',
+ 'CircleCheck','Scissors','Shirt','Baby','Sparkles','ChevronLeft','ChevronRight','ImagePlus','PenLine','ExternalLink',
+ 'User','Truck','BadgeCheck','Award','Bike','Package','Layers'].forEach(n => { I[n] = LR[n] || LR[n + 'Icon'] || (() => null); });
+
+const nota1 = v => v.toFixed(1).replace('.', ',');
+const temHistoria = HISTORIA.paragrafos.some(p => p.trim());
+const contactosExtra = ['telefone', 'whatsapp', 'email', 'instagram', 'horario'].filter(k => CONTACTOS[k]);
+
+// Avaliações do Google, lidas uma vez da rota do servidor
+function useAvaliacoes() {
+  const [estado, setEstado] = useState({ aCarregar: true });
+  useEffect(() => {
+    let vivo = true;
+    // 502/503: o servidor existe mas a Google falhou ou falta configurar; outro erro: a página
+    // foi aberta sem o servidor da Bordaveiro (ex.: Live Server do VS Code ou o ficheiro direto)
+    fetch('/api/avaliacoes-google')
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(d => vivo && setEstado({ dados: d }))
+      .catch(s => vivo && setEstado({ erro: true, semServidor: s !== 502 && s !== 503 }));
+    return () => { vivo = false; };
+  }, []);
+  return estado;
+}
+
+function Estrelas({ v, size = 16 }) {
+  return (
+    <span className="inline-flex text-honey" aria-label={`${nota1(v)} de 5 estrelas`}>
+      {[1, 2, 3, 4, 5].map(i => <I.Star key={i} size={size} fill={i <= Math.round(v) ? 'currentColor' : 'none'} />)}
+    </span>
+  );
+}
+
+// Selo pequeno com a nota do Google (usado no topo)
+function SeloGoogle({ av }) {
+  if (!av.dados || av.dados.nota == null) return null;
+  return (
+    <a href="#avaliacoes" className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 shadow-sm ring-1 ring-sand hover:ring-caramel transition">
+      <span className="font-bold text-bark">{nota1(av.dados.nota)}</span>
+      <Estrelas v={av.dados.nota} size={15} />
+      <span className="text-sm text-ink/65">{av.dados.total} avaliações no Google</span>
+    </a>
+  );
+}
+
+function Header({ onNav }) {
+  const [aberto, setAberto] = useState(false);
+  const links = [['historia', 'História'], ['servicos', 'Serviços'], ['trabalhos', 'Trabalhos'], ['avaliacoes', 'Avaliações'], ['contactos', 'Contactos']];
+  const ir = id => { setAberto(false); onNav(id); };
+  return (
+    <header className="sticky top-0 z-40 bg-white border-b border-sand">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-[72px] flex items-center gap-3">
+        <button className="lg:hidden h-11 w-11 -ml-2 grid place-items-center rounded-full hover:bg-sand/60" aria-label="Abrir menu" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+          {aberto ? <I.X size={22} /> : <I.Menu size={22} />}
+        </button>
+        <a href="#topo" onClick={e => { e.preventDefault(); ir('topo'); }} className="shrink-0" aria-label="Bordaveiro Personalização, início">
+          <img src="logo.png" alt="Bordaveiro Personalização" className="h-14 w-28 object-cover mix-blend-multiply" />
+        </a>
+        <nav className="hidden lg:flex items-center gap-6 ml-6 text-[15px] font-medium" aria-label="Principal">
+          {links.map(([id, n]) => <button key={id} onClick={() => ir(id)} className="py-2 hover:text-caramel">{n}</button>)}
+        </nav>
+        <a href={PORTAL_URL} className="ml-auto h-11 inline-flex items-center gap-2 rounded-full bg-brand hover:bg-brand-dark text-white px-4 sm:px-5 font-semibold text-sm transition-colors">
+          <I.User size={18} />Portal do Cliente
+        </a>
+      </div>
+      {aberto && (
+        <nav className="lg:hidden border-t border-sand bg-white" aria-label="Menu">
+          {links.map(([id, n]) => (
+            <button key={id} onClick={() => ir(id)} className="w-full flex items-center justify-between px-6 h-14 font-medium border-b border-sand/60">
+              {n}<I.ChevronRight size={18} className="text-ink/40" />
+            </button>
+          ))}
+        </nav>
+      )}
+    </header>
+  );
+}
+
+function Hero({ av, onNav }) {
+  return (
+    <section id="topo" className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-10 pb-16 sm:pt-16 lg:pb-24 grid lg:grid-cols-[1.05fr_1fr] gap-10 lg:gap-16 items-center">
+      <div className="fade-up">
+        <span className="font-display italic text-caramel text-xl">Arte em cada ponto</span>
+        <h1 className="font-display text-[clamp(38px,5.4vw,60px)] leading-[1.05] font-semibold mt-3">
+          Bordados personalizados
+        </h1>
+        <p className="mt-5 text-lg text-ink/75 max-w-[34rem]">
+          Fardamento para empresas, artigos de bebé e batizado, desporto e eventos: bordamos a sua marca ou a sua ideia. Peça o orçamento online e acompanhe o pedido até à entrega.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <a href={PORTAL_URL} className="h-12 px-6 rounded-full bg-brand hover:bg-brand-dark text-white font-semibold inline-flex items-center gap-2 transition-colors">
+            Pedir orçamento <I.ArrowRight size={18} />
+          </a>
+          <button onClick={() => onNav('trabalhos')} className="h-12 px-6 rounded-full border-2 border-caramel/40 hover:border-caramel text-bark font-semibold transition-colors">
+            Ver trabalhos
+          </button>
+        </div>
+        <div className="mt-8 min-h-[44px]"><SeloGoogle av={av} /></div>
+      </div>
+      <div className="relative fade-up" style={{ animationDelay: '.1s' }}>
+        <div className="absolute -inset-3 sm:-inset-4 rounded-[2.2rem] stitch-b" aria-hidden="true" />
+        <img src="fundo.jpg" alt="Logótipo Bordaveiro Personalização bordado sobre linho, com carrinhos de linha, tesoura e um ramo de folhas"
+          className="relative w-full aspect-square object-cover rounded-[1.8rem] shadow-2xl" />
+      </div>
+    </section>
+  );
+}
+
+function Historia() {
+  return (
+    <section id="historia" className="bg-white border-y border-sand">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24">
+        {temHistoria ? (
+          <div className={`grid gap-10 lg:gap-16 ${HISTORIA.foto || HISTORIA.numeros?.length ? 'lg:grid-cols-[1.1fr_1fr]' : ''} items-center`}>
+            {HISTORIA.foto && <img src={HISTORIA.foto} alt="" className="w-full rounded-3xl object-cover aspect-[4/5]" />}
+            <div className="max-w-2xl">
+              <h2 className="font-display text-[clamp(32px,4vw,46px)] leading-[1.05] font-semibold">{HISTORIA.titulo || 'A nossa história'}</h2>
+              <div className="mt-6 space-y-4 text-[17px] leading-relaxed text-ink/80">
+                {HISTORIA.paragrafos.filter(p => p.trim()).map((p, i) => <p key={i}>{p}</p>)}
+              </div>
+              {HISTORIA.marcos.length > 0 && (
+                <ol className="mt-10 border-l-2 border-dashed border-honey pl-6 space-y-6">
+                  {HISTORIA.marcos.map((m, i) => (
+                    <li key={i} className="relative">
+                      <span className="absolute -left-[33px] top-1 h-4 w-4 rounded-full bg-caramel ring-4 ring-white" />
+                      <div className="font-display text-2xl font-semibold text-caramel">{m.ano}</div>
+                      <p className="text-ink/80">{m.texto}</p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+            {!HISTORIA.foto && HISTORIA.numeros?.length > 0 && (
+              <dl className="grid grid-cols-2 gap-4">
+                {HISTORIA.numeros.map(([n, t]) => (
+                  <div key={t} className="rounded-3xl bg-linen p-5 sm:p-6 ring-1 ring-sand">
+                    <dt className="sr-only">{t}</dt>
+                    <dd className="font-display text-[clamp(26px,4.4vw,52px)] leading-none font-semibold text-caramel whitespace-nowrap">{n}</dd>
+                    <dd className="mt-2 text-ink/70 text-[15px] leading-snug">{t}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        ) : (
+          <div className="rounded-3xl stitch-b bg-linen p-8 sm:p-12 text-center max-w-3xl mx-auto">
+            <span className="mx-auto h-14 w-14 grid place-items-center rounded-full bg-sand text-caramel"><I.PenLine size={26} /></span>
+            <h2 className="font-display text-3xl sm:text-4xl font-semibold mt-5">A nossa história</h2>
+            <p className="mt-3 text-ink/70 text-lg">Espaço reservado para a história da Bordaveiro: como começou, quem está por trás e os momentos que marcaram o caminho.</p>
+            <p className="mt-4 text-sm text-ink/55">Por preencher: edite <code className="px-1.5 py-0.5 rounded bg-sand/70 text-bark">HISTORIA</code> no início de <code className="px-1.5 py-0.5 rounded bg-sand/70 text-bark">site.html</code>.</p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Servicos() {
+  const itens = [
+    ['Shirt', 'Fardamento para empresas', 'Fardas com a sua marca, em bordado ou estamparia: casacos, polares, t-shirts, polos, camisas e têxteis para restaurante e café.'],
+    ['PenLine', 'A sua marca em ponto de bordado', 'Criamos o seu logótipo em ponto de bordado (ficheiro .dst), pronto a usar em todas as peças.'],
+    ['Baby', 'Bebé, enxoval e batizado', 'Artigos de bebé, enxoval infantil, batizados e bibes, com nomes e desenhos delicados.'],
+    ['Award', 'Desporto, eventos e marketing', 'Peças e emblemas para equipas, eventos e ações de marketing.'],
+    ['Bike', 'Motards, ciclismo e automobilismo', 'Emblemas e equipamento bordado para equipas de motards, ciclismo e automobilismo.'],
+    ['Package', 'Traga o seu artigo', 'Já tem a peça? Compre o casaco onde quiser e a Bordaveiro borda. Consulte as condições.']
+  ];
+  return (
+    <section id="servicos" className="max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      <h2 className="font-display text-[clamp(32px,4vw,46px)] leading-[1.05] font-semibold max-w-2xl">O que bordamos</h2>
+      <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {itens.map(([ic, t, d], i) => {
+          const Ic = I[ic];
+          return (
+            <div key={t} className="rounded-3xl bg-white p-6 ring-1 ring-sand hover:ring-caramel/50 hover:-translate-y-1 hover:shadow-lg transition">
+              <span className="h-12 w-12 grid place-items-center rounded-2xl bg-sand text-brand"><Ic size={24} /></span>
+              <h3 className="font-semibold text-lg mt-5">{t}</h3>
+              <p className="text-ink/70 mt-2 text-[15px] leading-relaxed">{d}</p>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Diferenciais() {
+  const itens = [
+    ['Layers', 'Tudo na mesma casa', 'Do orçamento e da encomenda à programação do quadro (a matriz), ao desenho, ao bordado e à entrega.'],
+    ['Sparkles', 'Qualidade e acabamento', 'Foco nos detalhes, efeitos brilhantes e linha de máxima qualidade e durabilidade.'],
+    ['Shirt', 'Têxteis escolhidos a dedo', 'Trabalhamos com fornecedores de artigos têxteis da máxima qualidade.'],
+    ['Truck', 'Enviamos para onde estiver', 'Portugal Continental, Ilhas e União Europeia.']
+  ];
+  return (
+    <section className="bg-white border-y border-sand">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24 grid lg:grid-cols-[1fr_2fr] gap-10 items-start">
+        <h2 className="font-display text-[clamp(32px,4vw,46px)] leading-[1.05] font-semibold">O que nos distingue</h2>
+        <ul className="grid sm:grid-cols-2 gap-x-10 gap-y-8">
+          {itens.map(([ic, t, d]) => {
+            const Ic = I[ic];
+            return (
+              <li key={t} className="flex gap-4">
+                <span className="h-11 w-11 shrink-0 grid place-items-center rounded-full border-2 border-dashed border-honey text-caramel"><Ic size={20} /></span>
+                <div>
+                  <h3 className="font-semibold text-lg">{t}</h3>
+                  <p className="text-ink/70 mt-1 leading-relaxed">{d}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function ComoFunciona() {
+  const passos = [
+    ['Upload', 'Envie o pedido', 'No Portal do Cliente, diga que peças quer e junte a imagem ou o ficheiro do bordado. Não precisa de conta para pedir orçamento.'],
+    ['FileText', 'Receba o orçamento', 'Enviamos o preço de cada produto e o prazo de entrega, entre 7 e 30 dias.'],
+    ['BadgeCheck', 'Aprove e pague', 'Aprove no portal e escolha como pagar: tudo no ato, 50/50 ou 70/30.'],
+    ['Truck', 'Bordamos e avisamos', 'Acompanhe o estado no portal. Avisamos quando estiver pronto.']
+  ];
+  return (
+    <section className="bg-brand text-white relative overflow-hidden">
+      <svg className="absolute inset-0 w-full h-full" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1200 500">
+        <path d="M-40 70 C260 0 520 170 820 70 S1180 20 1260 110" fill="none" stroke="#C38D59" strokeOpacity=".45" strokeWidth="3" strokeDasharray="12 12" className="stitch" />
+      </svg>
+      <div className="relative max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24">
+        <h2 className="font-display text-[clamp(32px,4vw,46px)] leading-[1.05] font-semibold max-w-2xl">Do pedido à entrega, tudo online</h2>
+        <ol className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          {passos.map(([ic, t, d], i) => {
+            const Ic = I[ic];
+            return (
+              <li key={t} className="relative">
+                <div className="flex items-center gap-3">
+                  <span className="h-12 w-12 grid place-items-center rounded-full bg-white text-brand"><Ic size={22} /></span>
+                  <span className="font-display text-4xl font-semibold text-honey">{i + 1}</span>
+                </div>
+                <h3 className="font-semibold text-lg mt-4">{t}</h3>
+                <p className="text-white/80 mt-2 leading-relaxed">{d}</p>
+              </li>
+            );
+          })}
+        </ol>
+        <a href={PORTAL_URL} className="mt-12 h-12 px-6 rounded-full bg-white text-brand hover:bg-sand font-semibold inline-flex items-center gap-2 transition-colors">
+          Pedir orçamento no Portal <I.ArrowRight size={18} />
+        </a>
+      </div>
+    </section>
+  );
+}
+
+function Trabalhos() {
+  const cats = [...new Set(FOTOS.map(f => f.categoria).filter(Boolean))];
+  const [cat, setCat] = useState(null);
+  const [aberta, setAberta] = useState(null);
+  const lista = FOTOS.filter(f => !cat || f.categoria === cat);
+  useEffect(() => {
+    if (aberta === null) return;
+    const k = e => {
+      if (e.key === 'Escape') setAberta(null);
+      if (e.key === 'ArrowRight') setAberta(i => (i + 1) % lista.length);
+      if (e.key === 'ArrowLeft') setAberta(i => (i - 1 + lista.length) % lista.length);
+    };
+    addEventListener('keydown', k);
+    document.body.style.overflow = 'hidden';
+    return () => { removeEventListener('keydown', k); document.body.style.overflow = ''; };
+  }, [aberta, lista.length]);
+
+  return (
+    <section id="trabalhos" className="bg-white border-y border-sand">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24">
+        <h2 className="font-display text-[clamp(32px,4vw,46px)] leading-[1.05] font-semibold">Trabalhos que já saíram da nossa máquina</h2>
+        {FOTOS.length === 0 ? (
+          <>
+            <p className="mt-3 text-ink/65">Espaço reservado para as fotos dos trabalhos. Por preencher: ponha as fotos na pasta <code className="px-1.5 py-0.5 rounded bg-sand/70 text-bark">fotos-site/</code> e liste-as em <code className="px-1.5 py-0.5 rounded bg-sand/70 text-bark">FOTOS</code>.</p>
+            <div className="mt-8 grid grid-cols-2 lg:grid-cols-3 gap-4">
+              {['Fardas', 'Bebé e criança', 'Personalizados', 'Fardas', 'Personalizados'].map((c, i) => (
+                <div key={i} className={`rounded-3xl stitch-b bg-linen place-items-center text-center p-4 ${i === 0 ? 'lg:row-span-2 aspect-square lg:aspect-auto' : 'aspect-square'} ${i === 4 ? 'hidden lg:grid' : 'grid'}`}>
+                  <div className="text-caramel/80">
+                    <I.ImagePlus size={32} className="mx-auto" />
+                    <div className="mt-2 text-sm font-medium">Foto: {c}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            {cats.length > 1 && (
+              <div className="mt-6 flex gap-2 overflow-x-auto no-bar -mx-4 px-4 sm:mx-0 sm:px-0" aria-label="Filtrar trabalhos">
+                {[null, ...cats].map(c => (
+                  <button key={c || 'todos'} onClick={() => setCat(c)} aria-pressed={cat === c}
+                    className={`shrink-0 h-11 px-5 rounded-full font-semibold text-[15px] transition-colors ${cat === c ? 'bg-brand text-white' : 'bg-linen hover:bg-sand'}`}>{c || 'Todos'}</button>
+                ))}
+              </div>
+            )}
+            <div className="mt-8 grid grid-cols-2 lg:grid-cols-3 gap-4">
+              {lista.map((f, i) => (
+                <button key={f.src} onClick={() => setAberta(i)} className={`group relative rounded-3xl overflow-hidden aspect-square bg-sand text-left ${i === 0 && lista.length % 2 ? 'col-span-2 lg:col-span-1' : ''}`}>
+                  <img src={f.src} alt={f.titulo || ''} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                  {f.titulo && <span className="absolute inset-x-0 bottom-0 p-3 pt-10 bg-gradient-to-t from-black/60 to-transparent text-white text-sm font-semibold">{f.titulo}</span>}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+      {aberta !== null && lista[aberta] && (
+        <div className="fixed inset-0 z-[60] bg-black/85 grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={lista[aberta].titulo || 'Foto'} onClick={() => setAberta(null)}>
+          <figure className="pop max-w-5xl w-full" onClick={e => e.stopPropagation()}>
+            <img src={lista[aberta].src} alt={lista[aberta].titulo || ''} className="w-full max-h-[80vh] object-contain rounded-2xl" />
+            {lista[aberta].titulo && <figcaption className="text-white text-center mt-3">{lista[aberta].titulo}</figcaption>}
+          </figure>
+          <button onClick={() => setAberta(null)} aria-label="Fechar" className="absolute top-4 right-4 h-12 w-12 grid place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><I.X size={24} /></button>
+          {lista.length > 1 && <>
+            <button onClick={e => { e.stopPropagation(); setAberta((aberta - 1 + lista.length) % lista.length); }} aria-label="Anterior" className="absolute left-3 top-1/2 -translate-y-1/2 h-12 w-12 grid place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><I.ChevronLeft size={26} /></button>
+            <button onClick={e => { e.stopPropagation(); setAberta((aberta + 1) % lista.length); }} aria-label="Seguinte" className="absolute right-3 top-1/2 -translate-y-1/2 h-12 w-12 grid place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><I.ChevronRight size={26} /></button>
+          </>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CartaoAvaliacao({ a }) {
+  const [mais, setMais] = useState(false);
+  const [semFoto, setSemFoto] = useState(!a.foto);
+  const longo = a.texto.length > 260;
+  const Nome = a.perfil ? 'a' : 'span';
+  return (
+    <article className="snap-start shrink-0 w-[85%] sm:w-[48%] lg:w-[32%] rounded-3xl bg-white p-6 ring-1 ring-sand flex flex-col">
+      <div className="flex items-center gap-3">
+        {semFoto
+          ? <span className="h-11 w-11 rounded-full bg-sand text-brand grid place-items-center font-bold">{a.autor.charAt(0)}</span>
+          : <img src={a.foto} alt="" referrerPolicy="no-referrer" onError={() => setSemFoto(true)} className="h-11 w-11 rounded-full object-cover" />}
+        <div>
+          <Nome {...(a.perfil ? { href: a.perfil, target: '_blank', rel: 'noopener' } : {})} className="font-semibold text-bark hover:underline">{a.autor}</Nome>
+          <div className="flex items-center gap-2 text-sm text-ink/55"><Estrelas v={a.nota} size={14} />{a.quando}</div>
+        </div>
+      </div>
+      <p className={`mt-4 text-[15px] leading-relaxed text-ink/80 whitespace-pre-line ${longo && !mais ? 'clamp-5' : ''}`}>{a.texto}</p>
+      {longo && <button onClick={() => setMais(!mais)} className="mt-2 self-start text-sm font-semibold text-caramel hover:underline min-h-[36px]">{mais ? 'Ler menos' : 'Ler mais'}</button>}
+      <div className="mt-auto pt-4 text-xs text-ink/45">Publicada no Google</div>
+    </article>
+  );
+}
+
+function Avaliacoes({ av }) {
+  const fila = useRef(null);
+  const mover = d => { const el = fila.current; if (el) el.scrollBy({ left: d * el.clientWidth * 0.9, behavior: 'smooth' }); };
+  const d = av.dados;
+  return (
+    <section id="avaliacoes" className="max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24">
+      <div className="flex items-end justify-between gap-6 flex-wrap">
+        <div>
+          <h2 className="font-display text-[clamp(32px,4vw,46px)] leading-[1.05] font-semibold">O que dizem os nossos clientes</h2>
+          {d && d.nota != null && (
+            <div className="mt-4 flex items-center gap-3 flex-wrap">
+              <span className="font-display text-5xl font-semibold text-bark">{nota1(d.nota)}</span>
+              <div>
+                <Estrelas v={d.nota} size={20} />
+                <div className="text-sm text-ink/65">{d.total} avaliações no Google</div>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {d && d.avaliacoes.length > 1 && <>
+            <button onClick={() => mover(-1)} aria-label="Avaliações anteriores" className="h-11 w-11 grid place-items-center rounded-full ring-1 ring-sand bg-white hover:ring-caramel"><I.ChevronLeft size={20} /></button>
+            <button onClick={() => mover(1)} aria-label="Avaliações seguintes" className="h-11 w-11 grid place-items-center rounded-full ring-1 ring-sand bg-white hover:ring-caramel"><I.ChevronRight size={20} /></button>
+          </>}
+          <a href={(d && d.link) || MAPS_URL} target="_blank" rel="noopener" className="h-11 px-5 rounded-full border-2 border-caramel/40 hover:border-caramel text-bark font-semibold inline-flex items-center gap-2">
+            Ver todas no Google <I.ExternalLink size={16} />
+          </a>
+        </div>
+      </div>
+
+      {av.aCarregar && (
+        <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-hidden="true">
+          {[0, 1, 2].map(i => <div key={i} className="h-56 rounded-3xl bg-sand/50 animate-pulse" />)}
+        </div>
+      )}
+      {d && d.avaliacoes.length > 0 && (
+        <div ref={fila} className="mt-8 flex gap-4 overflow-x-auto no-bar snap-x snap-mandatory -mx-4 px-4 sm:mx-0 sm:px-0 pb-2"
+          tabIndex={0} aria-label="Avaliações do Google"
+          onKeyDown={e => { if (e.key === 'ArrowRight') mover(1); if (e.key === 'ArrowLeft') mover(-1); }}>
+          {d.avaliacoes.map((a, i) => <CartaoAvaliacao key={i} a={a} />)}
+        </div>
+      )}
+      {(av.erro || (d && d.avaliacoes.length === 0)) && (
+        <div className="mt-8 rounded-3xl stitch-b bg-linen p-8 text-center text-ink/70">
+          {!av.semServidor
+            ? 'Não foi possível carregar as avaliações agora. Pode vê-las diretamente no Google.'
+            : <>As avaliações do Google aparecem aqui quando o site é aberto pelo servidor da Bordaveiro.
+                {/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port !== '3000' &&
+                  <span className="block mt-2 text-sm">Neste computador, corra <code className="px-1.5 py-0.5 rounded bg-sand/70 text-bark">node index.js</code> e abra <b>http://localhost:3000/site</b>.</span>}
+              </>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Contactos() {
+  const itens = [
+    CONTACTOS.telefone && ['Phone', 'Telefone', CONTACTOS.telefone, 'tel:' + CONTACTOS.telefone.replace(/\s/g, '')],
+    CONTACTOS.whatsapp && ['MessageCircle', 'WhatsApp', CONTACTOS.whatsapp.replace(/^351/, '').replace(/(\d{3})(?=\d)/g, '$1 '), 'https://wa.me/' + CONTACTOS.whatsapp],
+    CONTACTOS.email && ['Mail', 'Email', CONTACTOS.email, 'mailto:' + CONTACTOS.email],
+    CONTACTOS.instagram && ['Instagram', 'Instagram', '@' + CONTACTOS.instagram, 'https://instagram.com/' + CONTACTOS.instagram],
+    CONTACTOS.horario && ['Clock', 'Horário', CONTACTOS.horario, null]
+  ].filter(Boolean);
+  return (
+    <section id="contactos" className="bg-white border-t border-sand">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-16 sm:py-24 grid lg:grid-cols-2 gap-10 items-stretch">
+        <div>
+          <h2 className="font-display text-[clamp(32px,4vw,46px)] leading-[1.05] font-semibold">Visite-nos em Aveiro</h2>
+          <ul className="mt-8 space-y-5">
+            <li className="flex gap-4">
+              <span className="h-12 w-12 shrink-0 grid place-items-center rounded-2xl bg-sand text-brand"><I.MapPin size={22} /></span>
+              <div>
+                <div className="text-sm text-ink/55">Morada</div>
+                <div className="font-semibold">{CONTACTOS.morada}</div>
+                <a href={MAPS_URL} target="_blank" rel="noopener" className="text-caramel font-semibold text-sm inline-flex items-center gap-1 mt-1 min-h-[36px] hover:underline">Abrir no Google Maps <I.ExternalLink size={14} /></a>
+              </div>
+            </li>
+            {itens.map(([ic, k, v, href]) => {
+              const Ic = I[ic];
+              return (
+                <li key={k} className="flex gap-4">
+                  <span className="h-12 w-12 shrink-0 grid place-items-center rounded-2xl bg-sand text-brand"><Ic size={22} /></span>
+                  <div>
+                    <div className="text-sm text-ink/55">{k}</div>
+                    {href ? <a href={href} target={href.startsWith('http') ? '_blank' : undefined} rel="noopener" className="font-semibold hover:text-caramel">{v}</a> : <div className="font-semibold">{v}</div>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {itens.length === 0 && (
+            <p className="mt-6 rounded-2xl stitch-b bg-linen p-4 text-sm text-ink/60">Espaço reservado para telefone, WhatsApp, email, Instagram e horário. Por preencher em <code className="px-1.5 py-0.5 rounded bg-sand/70 text-bark">CONTACTOS</code>.</p>
+          )}
+          <a href={PORTAL_URL} className="mt-8 h-12 px-6 rounded-full bg-brand hover:bg-brand-dark text-white font-semibold inline-flex items-center gap-2 transition-colors">
+            Pedir orçamento <I.ArrowRight size={18} />
+          </a>
+        </div>
+        <div className="rounded-3xl overflow-hidden ring-1 ring-sand min-h-[320px] bg-linen">
+          {NO_SERVIDOR
+            ? <iframe title="Mapa da Bordaveiro em Aveiro" loading="lazy" referrerPolicy="no-referrer-when-downgrade" className="w-full h-full min-h-[320px] border-0"
+                src={'https://maps.google.com/maps?q=' + encodeURIComponent('Bordaveiro Personalização em Bordados, ' + CONTACTOS.morada) + '&z=16&output=embed'} />
+            : <a href={MAPS_URL} target="_blank" rel="noopener" className="h-full min-h-[320px] grid place-items-center text-center p-6 text-caramel">
+                <span><I.MapPin size={40} className="mx-auto" /><span className="block mt-2 font-semibold">O mapa aparece no servidor. Abrir no Google Maps</span></span>
+              </a>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Rodape() {
+  return (
+    <footer className="bg-bark text-white/80">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-10 flex flex-wrap gap-6 items-center justify-between">
+        <div>
+          <div className="font-display text-2xl font-semibold text-white">Bordaveiro Personalização</div>
+          <div className="font-display italic text-honey mt-1">Arte em cada ponto</div>
+        </div>
+        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <a href={PORTAL_URL} className="hover:text-white min-h-[36px] inline-flex items-center">Portal do Cliente</a>
+          <a href={MAPS_URL} target="_blank" rel="noopener" className="hover:text-white min-h-[36px] inline-flex items-center">Google Maps</a>
+          <span className="text-white/50 inline-flex items-center">© {new Date().getFullYear()} Bordaveiro</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+function App() {
+  const av = useAvaliacoes();
+  const onNav = id => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  return (
+    <>
+      <Header onNav={onNav} />
+      <main>
+        <Hero av={av} onNav={onNav} />
+        <Historia />
+        <Servicos />
+        <Diferenciais />
+        <ComoFunciona />
+        <Trabalhos />
+        <Avaliacoes av={av} />
+        <Contactos />
+      </main>
+      <Rodape />
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+}
+</script>
+</body>
+</html>

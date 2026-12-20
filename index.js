@@ -13,6 +13,8 @@ const {
   montarOrcamento, pagamentoOficializacao, PRAZOS_ORCAMENTO, CONDICOES_PAGAMENTO, ESTADO_ORCAMENTO_ENVIADO,
   ESTADO_AGUARDA_PAGAMENTO
 } = require('./regras-portal');
+const { rotaAvaliacoes } = require('./avaliacoes-google');
+const { dominiosDoSite, ehDominioDoSite } = require('./dominios');
 
 const app = express();
 // Atrás de um proxy (Render, Railway, nginx...) defina TRUST_PROXY=1 no .env, para o limite de
@@ -26,10 +28,22 @@ app.use(express.urlencoded({ extended: true }));
 const FICHEIROS_PUBLICOS = new Set([
   '/', '/index.html', '/script.js', '/style.css', '/sw.js', '/manifest.json',
   '/logo.png', '/logo-192.png', '/logo-512.png', '/fundo.jpg',
-  '/portal.html', '/portal.js', '/chat.js', '/excel.js', '/calculos.js', '/etiqueta.js', '/regras-portal.js'
+  '/portal.html', '/portal.js', '/chat.js', '/excel.js', '/calculos.js', '/etiqueta.js', '/regras-portal.js',
+  '/site.html'
 ]);
+// Em bordaveiro.pt a raiz abre o site; no endereço do Render (e em localhost) continua o painel da equipa
+const DOMINIOS_SITE = dominiosDoSite(process.env.SITE_DOMINIOS);
+app.get('/', (req, res, next) => (ehDominioDoSite(req.hostname, DOMINIOS_SITE) ? res.sendFile(path.join(__dirname, 'site.html')) : next()));
+// Painel da equipa num endereço próprio, para também se abrir em bordaveiro.pt/painel
+app.get('/painel', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 // Endereço curto do portal para os clientes
 app.get('/portal', (req, res) => res.sendFile(path.join(__dirname, 'portal.html')));
+// Site institucional (história, trabalhos, avaliações do Google); os botões de orçamento abrem /portal
+app.get('/site', (req, res) => res.sendFile(path.join(__dirname, 'site.html')));
+// Fotos dos trabalhos mostradas no site (só esta pasta fica pública)
+app.use('/fotos-site', express.static(path.join(__dirname, 'fotos-site')));
+// Avaliações do Google para o site (chave e Place ID no .env; ver avaliacoes-google.js)
+app.get('/api/avaliacoes-google', rotaAvaliacoes({ chave: process.env.GOOGLE_PLACES_KEY, lugar: process.env.GOOGLE_PLACE_ID }));
 app.use((req, res, next) => (FICHEIROS_PUBLICOS.has(req.path) ? express.static(__dirname)(req, res, next) : next()));
 
 // Ligação ao Supabase (credenciais no ficheiro .env)
