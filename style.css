@@ -271,3 +271,6 @@ body.modo-convidado #pergunta-quadro { display: block; }
 
 /* Campos preenchidos pela leitura de uma ficha, até serem conferidos */
 .campo-lido { background: #fff3b0 !important; }
+/* Botões só para ecrãs táteis (telemóvel, tablet), como "Tirar foto" */
+.so-toque { display: none !important; }
+@media (pointer: coarse) { .so-toque { display: inline-block !important; } }

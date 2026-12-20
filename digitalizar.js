@@ -18,9 +18,10 @@ const DIGITALIZAR = {
 let destinoDigitalizar = 'pedido';
 let workerFichas = null;
 
-function escolherFichas(destino) {
+// camara: abre logo a câmara do telemóvel (uma ficha); sem ela abre a galeria (várias fichas)
+function escolherFichas(destino, camara = false) {
     destinoDigitalizar = destino;
-    const input = document.getElementById('input-fichas');
+    const input = document.getElementById(camara ? 'input-fichas-camara' : 'input-fichas');
     input.value = '';
     input.click();
 }
