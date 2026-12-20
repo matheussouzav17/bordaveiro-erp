@@ -18,6 +18,7 @@ Funciona no browser e pode ser instalado no telemóvel como app (PWA).
 - **Ficheiros** de cada pedido: imagens PNG e matrizes de bordado DST.
 - **Registo rápido DP** para pedidos de parceiros (sem IVA).
 - **Digitalizar fichas** (Novo Pedido e Registo Rápido): lê fotos de fichas impressas no próprio navegador (Tesseract.js, gratuito) e preenche o nome da encomenda, o local, a letra e os códigos das linhas, a amarelo para conferir. Só o recorte da ficha (em tons de cinza) fica anexado ao pedido.
+- **Rascunhos**: o que se digitalizou no telemóvel pode ser guardado como rascunho (sem nome do produto nem preço) e acabado no computador, no separador "Rascunhos". "Confirmar pedido" passa-o a Pendente com a data desse dia. Os rascunhos não aparecem no portal do cliente nem nas estatísticas.
 - **Aba Portal** com os pedidos feitos pelos clientes, para confirmar a data de entrega e o valor.
 - **Orçamento de convidado**: preço por produto, abertura do quadro (quando o cliente ainda não tem o quadro), condição de pagamento (total no ato, 50/50 ou 70/30), prazo (7, 10, 15, 20 ou 30 dias a contar do pagamento), "Avisar por WhatsApp", "Aprovar em nome do cliente" e "Registar pagamento e oficializar".
 - **Avisos com som** quando um cliente faz ou cancela um pedido no portal.

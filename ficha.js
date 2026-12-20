@@ -142,5 +142,18 @@ function linhaSemNome(itens) {
     return itens.findIndex(i => !i.nome && !(i.sem_iva > 0) && Boolean(i.letra || i.local || i.codigos));
 }
 
+// Uma linha de produto com alguma coisa escrita (as vazias não se guardam)
+function itemComDados(i) {
+    return Boolean(i.nome || i.sem_iva > 0 || i.local || i.letra || i.codigos);
+}
+
+// Um rascunho só passa a pedido quando todas as linhas com dados têm nome. Devolve a mensagem de erro, ou ''
+function erroConfirmarRascunho(itens) {
+    const comDados = (itens || []).filter(itemComDados);
+    if (!comDados.length) return 'O rascunho não tem produtos. Abra "Editar" e acrescente pelo menos um.';
+    const n = (itens || []).findIndex(i => itemComDados(i) && !i.nome);
+    return n < 0 ? '' : `O produto ${n + 1} ainda não tem nome. Abra "Editar" e preencha o nome do produto antes de confirmar.`;
+}
+
 // No browser as funções ficam globais; no Node (testes) são exportadas
-if (typeof module !== 'undefined') module.exports = { lerFicha, caixaDaFicha, textoDaFicha, caixaComBorda, linhaSemNome };
+if (typeof module !== 'undefined') module.exports = { lerFicha, caixaDaFicha, textoDaFicha, caixaComBorda, linhaSemNome, itemComDados, erroConfirmarRascunho };

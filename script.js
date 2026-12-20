@@ -504,7 +504,7 @@ function verificarPagamento() {
 
 function mudarAba(aba) {
     abaAtual = aba;
-    ['pendentes', 'concluidos', 'orcamentos', 'portal'].forEach(a => {
+    ['pendentes', 'concluidos', 'orcamentos', 'portal', 'rascunhos'].forEach(a => {
         document.getElementById(`tab-${a}`).className = a === aba ? 'tab-btn tab-active' : 'tab-btn tab-inactive';
     });
     renderizarPedidos();
@@ -604,6 +604,8 @@ function renderizarPedidos() {
     document.getElementById('tab-orcamentos').innerText = totalOrcamentos > 0 ? `Orçamentos (${totalOrcamentos})` : 'Orçamentos';
     const totalPortal = pedidosGlobais.filter(p => [ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, ESTADO_CANCELADO].includes(p.status)).length;
     document.getElementById('tab-portal').innerText = totalPortal > 0 ? `Portal (${totalPortal})` : 'Portal';
+    const totalRascunhos = pedidosGlobais.filter(p => p.status === ESTADO_RASCUNHO).length;
+    document.getElementById('tab-rascunhos').innerText = totalRascunhos > 0 ? `Rascunhos (${totalRascunhos})` : 'Rascunhos';
 
     const textoPesquisa = document.getElementById('pesquisa-pedidos').value.toLowerCase();
     const dataDe = document.getElementById('filtro-data-de').value;
@@ -614,7 +616,8 @@ function renderizarPedidos() {
         if (abaAtual === 'orcamentos') naAba = p.status === 'Orçamento';
         else if (abaAtual === 'portal') naAba = [ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, ESTADO_CANCELADO].includes(p.status);
         else if (abaAtual === 'concluidos') naAba = p.status === 'Concluído';
-        else naAba = !['Concluído', 'Orçamento', ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, ESTADO_CANCELADO].includes(p.status);
+        else if (abaAtual === 'rascunhos') naAba = p.status === ESTADO_RASCUNHO;
+        else naAba = !['Concluído', 'Orçamento', ESTADO_RASCUNHO, ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, ESTADO_CANCELADO].includes(p.status);
         const desc = p.descricao ? p.descricao.toLowerCase() : '';
         const nomeCli = p.clientes && p.clientes.nome ? p.clientes.nome.toLowerCase() : '';
         const subtitulo = p.subtitulo ? p.subtitulo.toLowerCase() : '';
@@ -653,10 +656,13 @@ function renderizarPedidos() {
         const doPortal = p.status === ESTADO_PORTAL;
         const aguarda = aguardaAprovacao(p);
         const cancelado = p.status === ESTADO_CANCELADO;
-        const corBorda = p.status === 'Concluído' ? '#27ae60' : ehOrcamento ? '#E5A83B' : (doPortal || aguarda) ? '#2980b9' : cancelado ? '#c0392b' : '#8C5E3C';
+        const ehRascunho = p.status === ESTADO_RASCUNHO;
+        const corBorda = ehRascunho ? '#95a5a6' : p.status === 'Concluído' ? '#27ae60' : ehOrcamento ? '#E5A83B' : (doPortal || aguarda) ? '#2980b9' : cancelado ? '#c0392b' : '#8C5E3C';
 
         const btnConcluir = cancelado
             ? ''
+            : ehRascunho
+            ? `<button class="btn-small" style="background:#27ae60;" onclick="confirmarRascunho(${p.id})" title="Passa o rascunho a pedido pendente">Confirmar pedido</button>`
             : aguardaPagamento(p)
             ? `<button class="btn-small" style="background:#27ae60;" onclick="abrirOficializar(${p.id})">Registar pagamento e oficializar</button>
                <button class="btn-small" style="background:#25D366;" onclick="avisarOrcamentoWhatsApp(${p.id})">Avisar por WhatsApp</button>`
@@ -682,7 +688,7 @@ function renderizarPedidos() {
             btnWhatsApp = `<button class="btn-small" style="background:#25D366;" onclick="window.open(this.dataset.link, '_blank')" data-link="${escapar(link)}">Notificar cliente</button>`;
         }
 
-        const btnFaturado = (ehOrcamento || doPortal || aguarda || cancelado)
+        const btnFaturado = (ehOrcamento || ehRascunho || doPortal || aguarda || cancelado)
             ? ''
             : p.faturado
             ? `<button class="btn-small" style="background:#7f8c8d;" onclick="mudarFaturado(${p.id}, false)" title="Voltar a marcar como por faturar">Desfazer faturado</button>
@@ -970,9 +976,10 @@ function atualizarTotaisIva() {
     if (itens.some(i => i.sem_iva > 0)) document.getElementById('novo-valor').value = t.comIva.toFixed(2);
 }
 
-function itensValidos() {
+// Num rascunho guardam-se também as linhas só com local, letra ou cor (fichas digitalizadas ainda sem nome)
+function itensValidos(rascunho = false) {
     return lerItensPedido()
-        .filter(i => i.nome || i.sem_iva > 0)
+        .filter(i => (rascunho ? itemComDados(i) : i.nome || i.sem_iva > 0))
         .map(({ _div, ...i }) => i);
 }
 
@@ -995,7 +1002,7 @@ function construirFormDataPedido(clienteId, status) {
     const formData = new FormData();
     formData.append('cliente_id', clienteId);
     formData.append('status', status);
-    const itens = itensValidos();
+    const itens = itensValidos(status === ESTADO_RASCUNHO);
     // A descrição do pedido são os nomes dos produtos
     formData.append('descricao', itens.map(i => i.nome).filter(Boolean).join(', '));
     formData.append('itens', JSON.stringify(itens));
@@ -1077,7 +1084,7 @@ function encontrarPedidoDuplicado(clienteId, ehOrcamento, itens, valor, subtitul
 
     return pedidosGlobais.find(p => {
         if (String(p.cliente_id) !== String(clienteId)) return false;
-        if (p.status === 'Cancelado') return false;
+        if (p.status === 'Cancelado' || p.status === ESTADO_RASCUNHO) return false;
         if ((p.status === 'Orçamento') !== ehOrcamento) return false;
         if (String(p.data_pedido || '').slice(0, 7) !== mes) return false;
         if (norm(p.subtitulo) !== norm(subtitulo)) return false;
@@ -1097,13 +1104,14 @@ function avisarLinhaSemNome(itens, msg) {
     return true;
 }
 
-// Guarda um pedido (status 'Pendente') ou um orçamento (status 'Orçamento')
+// Guarda um pedido (status 'Pendente'), um orçamento ('Orçamento') ou um rascunho ('Rascunho')
 async function guardarPedido(status = 'Pendente') {
     const ehOrcamento = status === 'Orçamento';
     const clienteId = document.getElementById('novo-cliente-id').value;
     const msg = document.getElementById('msg-novo-pedido');
 
     if (!clienteId) { msg.style.color = 'red'; msg.innerText = 'Selecione um cliente.'; return; }
+    if (status === ESTADO_RASCUNHO) return guardarRascunhoPedido(clienteId, msg);
     if (avisarLinhaSemNome(lerItensPedido(), msg)) return;
     if (!itensValidos().some(i => i.nome)) { msg.style.color = 'red'; msg.innerText = 'Indique o nome de pelo menos um produto.'; return; }
     if (ehOrcamento && !(parseFloat(document.getElementById('novo-valor').value) > 0)) {
@@ -1147,6 +1155,46 @@ async function guardarPedido(status = 'Pendente') {
 }
 
 function guardarOrcamento() { return guardarPedido('Orçamento'); }
+function guardarRascunho() { return guardarPedido(ESTADO_RASCUNHO); }
+
+// Rascunho: a ficha fotografada no telemóvel fica guardada para acabar de preencher no computador.
+// Só precisa do cliente e de uma linha com alguma coisa; não conta como pedido repetido
+async function guardarRascunhoPedido(clienteId, msg) {
+    if (!itensValidos(true).length) {
+        msg.style.color = 'red'; msg.innerText = 'Digitalize uma ficha ou preencha pelo menos um produto.'; return;
+    }
+    try {
+        msg.style.color = '#8C5E3C';
+        msg.innerText = 'A guardar rascunho...';
+        const res = await api(`${URL_API}/pedidos`, { method: 'POST', body: construirFormDataPedido(clienteId, ESTADO_RASCUNHO) });
+        if (!res.ok) throw new Error('Falha ao guardar.');
+        limparFormularioPedido();
+        await carregarPedidos();
+        mudarAba('rascunhos');
+        msg.style.color = 'green';
+        msg.innerText = 'Rascunho guardado. Acabe de o preencher no separador "Rascunhos".';
+        setTimeout(() => msg.innerText = '', 6000);
+    } catch (e) {
+        msg.style.color = 'red';
+        msg.innerText = 'Não foi possível guardar o rascunho. Tente novamente.';
+    }
+}
+
+// Passa um rascunho a pedido pendente, se todas as linhas com dados já tiverem nome do produto
+async function confirmarRascunho(id) {
+    const p = pedidosGlobais.find(item => item.id === id);
+    if (!p) return;
+    const erro = erroConfirmarRascunho(p.itens);
+    if (erro) { alert(erro); return; }
+    if (!confirm('Confirmar este rascunho como pedido? Passa para "Pendentes" com a data de hoje.')) return;
+    await apiAlterar(`${URL_API}/pedidos/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'Pendente' })
+    }, 'Não foi possível confirmar o rascunho. Tente novamente.');
+    await carregarPedidos();
+    mudarAba('pendentes');
+}
 
 // Aprovação do cliente: o orçamento passa a pedido pendente
 async function aprovarOrcamento(id) {
@@ -1288,10 +1336,11 @@ function atualizarTotalDP() {
     document.getElementById('total-dp').innerText = `€ ${arred(itens.reduce((s, i) => s + i.sem_iva, 0)).toFixed(2)}`;
 }
 
-async function criarPedidoDP() {
+// rascunho: guarda a ficha para acabar no computador (sem exigir nome do produto)
+async function criarPedidoDP(rascunho = false) {
     const msg = document.getElementById('msg-dp-pedido');
-    if (avisarLinhaSemNome(lerItensDP(), msg)) return;
-    const itens = lerItensDP().filter(i => i.nome || i.sem_iva > 0).map(({ _div, ...i }) => i);
+    if (!rascunho && avisarLinhaSemNome(lerItensDP(), msg)) return;
+    const itens = lerItensDP().filter(i => (rascunho ? itemComDados(i) : i.nome || i.sem_iva > 0)).map(({ _div, ...i }) => i);
     const descricao = itens.map(i => i.nome).filter(Boolean).join(', ');
     const valor = arred(itens.reduce((s, i) => s + i.sem_iva, 0));
     const dataEntrega = document.getElementById('dp-data-entrega').value;
@@ -1302,11 +1351,14 @@ async function criarPedidoDP() {
         msg.innerText = `Não existe um cliente com o nome "${clienteRapido}". Crie-o primeiro em "Novo Cliente".`;
         return;
     }
-    if (!descricao) {
+    if (rascunho && !itens.length) {
+        msg.style.color = 'red'; msg.innerText = 'Digitalize uma ficha ou preencha pelo menos um produto.'; return;
+    }
+    if (!rascunho && !descricao) {
         msg.style.color = 'red'; msg.innerText = 'Indique o nome de pelo menos um produto.'; return;
     }
 
-    const duplicado = encontrarPedidoDuplicado(dp.id, false, itens, valor, document.getElementById('dp-subtitulo').value);
+    const duplicado = !rascunho && encontrarPedidoDuplicado(dp.id, false, itens, valor, document.getElementById('dp-subtitulo').value);
     if (duplicado) {
         const quando = duplicado.data_pedido ? formatarData(String(duplicado.data_pedido).slice(0, 10)) : 'este mês';
         const continuar = confirm(`Atenção: já existe um pedido (#${duplicado.id}, de ${quando}) para ${clienteRapido}, neste mês, com as mesmas informações.
@@ -1319,6 +1371,7 @@ OK = confirmar  |  Cancelar = não guardar`);
 
     const formData = new FormData();
     formData.append('cliente_id', dp.id);
+    if (rascunho) formData.append('status', ESTADO_RASCUNHO);
     formData.append('descricao', descricao);
     const subtitulo = document.getElementById('dp-subtitulo').value.trim();
     if (subtitulo) formData.append('subtitulo', subtitulo);
@@ -1339,9 +1392,11 @@ OK = confirmar  |  Cancelar = não guardar`);
 
         limparModalDP();
         fecharModalDP();
-        carregarPedidos();
+        await carregarPedidos();
+        if (rascunho) mudarAba('rascunhos');
     } catch (e) {
-        msg.style.color = 'red'; msg.innerText = 'Não foi possível guardar o pedido. Tente novamente.';
+        msg.style.color = 'red';
+        msg.innerText = rascunho ? 'Não foi possível guardar o rascunho. Tente novamente.' : 'Não foi possível guardar o pedido. Tente novamente.';
     }
 }
 
@@ -2045,7 +2100,9 @@ async function guardarEdicaoPedido() {
     const msg = document.getElementById('msg-editar-pedido');
     const pAntigo = pedidosGlobais.find(item => item.id == id);
 
-    const itens = lerItensEdicao().filter(i => i.nome || i.sem_iva > 0).map(({ _div, ...i }) => i);
+    // Num rascunho mantêm-se as linhas ainda sem nome (fichas digitalizadas por acabar)
+    const ehRascunho = pAntigo.status === ESTADO_RASCUNHO;
+    const itens = lerItensEdicao().filter(i => (ehRascunho ? itemComDados(i) : i.nome || i.sem_iva > 0)).map(({ _div, ...i }) => i);
     const nomes = lista => lista.map(i => i.nome).filter(Boolean).join(', ');
     // A descrição gerada a partir dos produtos acompanha-os; uma escrita à mão mantém-se
     const descricaoAtual = document.getElementById('edit-descricao').value.trim();
@@ -2170,7 +2227,7 @@ function pedidosDoPeriodo() {
     const fim = document.getElementById('stat-data-fim').value;
     const fat = document.getElementById('stat-faturacao').value;
     return pedidosGlobais.filter(p => {
-        if (['Orçamento', ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, ESTADO_CANCELADO].includes(p.status)) return false;
+        if (['Orçamento', ESTADO_RASCUNHO, ESTADO_PORTAL, ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, ESTADO_CANCELADO].includes(p.status)) return false;
         if (fat === 'faturado' && !p.faturado) return false;
         if (fat === 'a-faturar' && p.faturado) return false;
         if (!inicio && !fim) return true;

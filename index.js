@@ -11,7 +11,7 @@ const { criarToken, autenticar, apenasAdmin, apenasEquipa, apenasCliente } = req
 const {
   validarConvidado, validarPedidoPortal, contaProvisoriaAtiva, podeCancelar, hojeEmLisboa, dataEntregaAprovada,
   montarOrcamento, pagamentoOficializacao, PRAZOS_ORCAMENTO, CONDICOES_PAGAMENTO, ESTADO_ORCAMENTO_ENVIADO,
-  ESTADO_AGUARDA_PAGAMENTO
+  ESTADO_AGUARDA_PAGAMENTO, ESTADO_RASCUNHO, filtroEstadosInternos
 } = require('./regras-portal');
 const { rotaAvaliacoes } = require('./avaliacoes-google');
 const { dominiosDoSite, ehDominioDoSite } = require('./dominios');
@@ -437,7 +437,8 @@ async function contaAtiva(req, res, next) {
 
 // Pedidos que contam para saber se uma conta provisória ainda está ativa
 function pedidosDoCliente(clienteId) {
-  return supabase.from('pedidos').select('status, faturado').eq('cliente_id', clienteId).neq('status', 'Orçamento');
+  return supabase.from('pedidos').select('status, faturado').eq('cliente_id', clienteId)
+    .not('status', 'in', filtroEstadosInternos());
 }
 
 // ==========================================
@@ -563,7 +564,8 @@ app.get('/portal/pedidos', apenasCliente, async (req, res) => {
     .from('pedidos')
     .select(colunas)
     .eq('cliente_id', req.utilizador.cliente_id)
-    .neq('status', 'Orçamento')
+    // Orçamentos e rascunhos são só da equipa
+    .not('status', 'in', filtroEstadosInternos())
     .order('id', { ascending: false });
 
   // O convidado (conta provisória) vê o valor, o prazo e o PDF do seu orçamento; os outros clientes não veem valores
@@ -922,7 +924,7 @@ app.post('/pedidos', tratarUpload, async (req, res) => {
       .insert([{
         cliente_id: dados.cliente_id,
         ...camposPedido(dados),
-        status: dados.status === 'Orçamento' ? 'Orçamento' : 'Pendente',
+        status: ['Orçamento', ESTADO_RASCUNHO].includes(dados.status) ? dados.status : 'Pendente',
         arquivo_dst: urlDst,
         arquivo_imagem: urlImagem
       }])
@@ -976,7 +978,14 @@ app.patch('/pedidos/:id/status', async (req, res) => {
   const { status } = req.body;
   if (!ESTADOS_EQUIPA.includes(status)) return res.status(400).json({ erro: 'Estado inválido.' });
   if (await aguardaAprovacao(req.params.id)) return res.status(409).json({ erro: MSG_AGUARDA_APROVACAO });
-  const { data, error } = await supabase.from('pedidos').update({ status }).eq('id', req.params.id).select('id');
+  // Um rascunho confirmado fica com a data do dia em que passa a pedido, não a da foto
+  const alteracao = { status };
+  if (status === 'Pendente') {
+    const { data: atual, error: erroAtual } = await supabase.from('pedidos').select('status').eq('id', req.params.id).maybeSingle();
+    if (erroAtual) return erroBD(res, erroAtual, 'Erro ao mudar o estado do pedido.');
+    if (atual?.status === ESTADO_RASCUNHO) alteracao.data_pedido = new Date().toISOString();
+  }
+  const { data, error } = await supabase.from('pedidos').update(alteracao).eq('id', req.params.id).select('id');
   if (error) return erroBD(res, error, 'Erro ao mudar o estado do pedido.');
   if (!data.length) return res.status(404).json({ erro: 'Pedido não encontrado.' });
   res.json({ sucesso: true });

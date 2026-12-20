@@ -11,6 +11,12 @@ const REGRA_CANCELADO = 'Cancelado';
 const ESTADO_ORCAMENTO_ENVIADO = 'Orçamento Enviado';
 // Orçamento aprovado pelo convidado: só passa a pedido quando a Bordaveiro receber o pagamento
 const ESTADO_AGUARDA_PAGAMENTO = 'A aguardar pagamento';
+// Ficha digitalizada no telemóvel, guardada para a equipa acabar de preencher no computador
+const ESTADO_RASCUNHO = 'Rascunho';
+// Estados só da equipa: o cliente nunca os vê no portal e não contam como pedidos
+const ESTADOS_INTERNOS = ['Orçamento', ESTADO_RASCUNHO];
+// Para o Supabase: .not('status', 'in', filtroEstadosInternos())
+const filtroEstadosInternos = () => `(${ESTADOS_INTERNOS.map(e => `"${e}"`).join(',')})`;
 // Condições de pagamento do orçamento: [chave guardada, texto, percentagem paga no ato]
 const CONDICOES_PAGAMENTO = [
   ['total', 'Pagamento total no ato', 100],
@@ -150,7 +156,7 @@ function pagamentoOficializacao(valor, valorPago) {
 // No browser as funções ficam globais; no Node (servidor e testes) são exportadas
 if (typeof module !== 'undefined') {
   module.exports = {
-    ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, CONDICOES_PAGAMENTO, PRAZOS_ORCAMENTO, textoCondicao,
+    ESTADO_ORCAMENTO_ENVIADO, ESTADO_AGUARDA_PAGAMENTO, ESTADO_RASCUNHO, ESTADOS_INTERNOS, filtroEstadosInternos, CONDICOES_PAGAMENTO, PRAZOS_ORCAMENTO, textoCondicao,
     valorNoAto, montarOrcamento, pagamentoOficializacao, validarConvidado, validarPedidoPortal, contaProvisoriaAtiva,
     podeCancelar, hojeEmLisboa, dataEntregaAprovada, aplicarPrecos
   };
