@@ -592,7 +592,16 @@ function Rodape() {
 
 function App() {
   const av = useAvaliacoes();
-  const onNav = id => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  // Espera que o menu do telemóvel feche (o cabeçalho encolhe) e só depois calcula o destino,
+  // descontando a altura do cabeçalho fixo; senão a página passava da secção
+  const onNav = id => {
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const topo = id === 'topo' ? 0 : el.getBoundingClientRect().top + window.scrollY - (document.querySelector('header')?.offsetHeight || 0);
+      window.scrollTo({ top: Math.max(0, topo), behavior: 'smooth' });
+    }, 50);
+  };
   return (
     <>
       <Header onNav={onNav} />
